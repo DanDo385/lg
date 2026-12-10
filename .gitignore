@@ -1,0 +1,15 @@
+# macOS
+.DS_Store
+
+# Editor
+*.swp
+*.swo
+*~
+
+# no-mistakes evidence (never committed)
+.no-mistakes/
+
+# Secrets
+.env
+*.pem
+*.key
