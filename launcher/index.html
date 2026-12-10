@@ -30,10 +30,15 @@
         <div class="stage-trailer" id="stage-trailer"></div>
       </div>
 
-      <aside class="facts" aria-live="polite">
+      <aside class="facts" id="facts" data-view="scores" aria-live="polite">
         <p class="facts-service" id="facts-service"></p>
         <h1 class="facts-title" id="facts-title"></h1>
         <p class="facts-meta" id="facts-meta"></p>
+
+        <div class="facts-tabs" id="facts-tabs" role="tablist" aria-label="Show in this panel">
+          <span class="facts-tab" role="tab" data-view="scores">Scores</span>
+          <span class="facts-tab" role="tab" data-view="about">About</span>
+        </div>
 
         <dl class="scores">
           <div class="score"><dt>Rotten Tomatoes critics</dt><dd id="score-rt-critic"></dd></div>

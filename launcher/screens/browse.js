@@ -6,7 +6,8 @@
 
   var TRAILER_DELAY = 900;  // ms on a title before its trailer starts
   var SCORES_DELAY = 250;   // ms before fetching scores, so fast scrolling stays cheap
-  var CARD_STEP = 324;      // card width + gap, must match style.css
+  var CARD_STEP = 399;      // card width + gap, must match style.css
+  var VIEW_KEY = "home.facts.view"; // "scores" or "about", kept between titles and visits
 
   function BrowseScreen(router) {
     this.router = router;
@@ -32,15 +33,54 @@
       backdrop: document.getElementById("stage-backdrop"),
       trailer: document.getElementById("stage-trailer"),
       track: document.getElementById("shelves-track"),
+      facts: document.getElementById("facts"),
+      tabs: document.getElementById("facts-tabs"),
     };
+    this.onTabs = false; // true while the Scores/About tabs have focus
+    Array.prototype.forEach.call(this.n.tabs.children, function (tab) {
+      tab.addEventListener("click", function () { self.setView(tab.dataset.view); });
+    });
+    this.setView(Home.store.get(VIEW_KEY) || "scores");
   }
+
+  // Switch the panel between scores and the description.
+  BrowseScreen.prototype.setView = function (view) {
+    this.view = view === "about" ? "about" : "scores";
+    this.n.facts.dataset.view = this.view;
+    Array.prototype.forEach.call(this.n.tabs.children, function (tab) {
+      var on = tab.dataset.view === this.view;
+      tab.classList.toggle("is-on", on);
+      tab.setAttribute("aria-selected", String(on));
+    }, this);
+    Home.store.set(VIEW_KEY, this.view);
+    this.setHint();
+  };
+
+  BrowseScreen.prototype.setHint = function () {
+    if (!this.app) return;
+    this.n.hint.textContent = this.onTabs
+      ? "Left and Right to switch, Down to go back"
+      : "OK to watch, hold OK to score, Up for " + (this.view === "scores" ? "About" : "Scores");
+  };
+
+  // Up from the top row puts focus on the tabs; Down takes it back to the title.
+  BrowseScreen.prototype.enterTabs = function (on) {
+    var cur = this.focus.active;
+    if (on && !cur) return;
+    this.onTabs = on;
+    this.n.tabs.classList.toggle("is-focused", on);
+    if (cur) cur.node.classList.toggle("is-focused", !on);
+    this.setHint();
+  };
 
   BrowseScreen.prototype.open = function (app) {
     var self = this;
     this.app = app;
     this.focus = new Home.Focus({ onChange: function (item, row, col) { self.onFocus(item, row, col); } });
     this.n.service.textContent = app.name;
-    this.n.hint.textContent = "OK to watch on " + app.name + ". Hold OK to score it.";
+    this.onTabs = false;
+    this.n.tabs.classList.remove("is-focused");
+    this.setHint();
     this.n.track.textContent = "";
     this.n.track.style.transform = "";
     this.clearStage();
@@ -238,10 +278,20 @@
 
   BrowseScreen.prototype.key = function (k) {
     if (k === "left" || k === "right" || k === "up" || k === "down") this.touched = true;
+    if (this.onTabs) {
+      switch (k) {
+        case "left": this.setView("scores"); break;
+        case "right": this.setView("about"); break;
+        case "ok": this.setView(this.view === "scores" ? "about" : "scores"); break;
+        case "down": this.enterTabs(false); break;
+        case "back": this.router.goHome(); break;
+      }
+      return;
+    }
     switch (k) {
       case "left": this.focus.horizontal(-1); break;
       case "right": this.focus.horizontal(1); break;
-      case "up": this.focus.vertical(-1); break;
+      case "up": if (!this.focus.vertical(-1)) this.enterTabs(true); break;
       case "down": this.focus.vertical(1); break;
       case "ok": this.select(); break;
       case "hold": this.score(); break;

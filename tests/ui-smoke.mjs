@@ -108,7 +108,28 @@ try {
   check("panel shows RT critics, RT audience, IMDb, Metacritic", scores.every((s) => s && s !== "…"), scores.join(" | "));
   check("panel shows stars", /^\d\.\d$/.test(await text("#score-stars")));
   check("panel shows not scored yet", (await text("#score-yours")) === "Not scored");
+  check("title cards are 375px wide (25% larger)", (await page.$eval(".card", (n) => n.offsetWidth)) === 375);
   await shot("2-browse");
+
+  // ---- Scores | About tabs ----
+  const view = () => page.$eval("#facts", (n) => n.dataset.view);
+  check("panel starts on Scores, description hidden", (await view()) === "scores" && !(await visible("#facts-overview")));
+  await press("ArrowUp");
+  check("Up from the top row focuses the tabs", await page.$eval("#facts-tabs", (n) => n.classList.contains("is-focused")));
+  await press("ArrowRight");
+  check("Right switches to About", (await view()) === "about" && !(await visible(".scores")));
+  const about = await page.$eval("#facts-overview", (n) => ({ text: n.textContent, shown: n.clientHeight, full: n.scrollHeight }));
+  check("About shows the whole description", about.text.length > 0 && about.full <= about.shown + 1, JSON.stringify(about));
+  check("panel content fits (nothing cut off)", await page.$eval("#facts", (n) => n.scrollHeight <= n.clientHeight));
+  await shot("2b-about");
+  await press("ArrowDown");
+  check("Down returns to the same title", !(await page.$eval("#facts-tabs", (n) => n.classList.contains("is-focused"))) &&
+    (await text("#facts-title")) === "Sample title 1");
+  await press("ArrowUp");
+  await press("ArrowLeft");
+  check("Left switches back to Scores", (await view()) === "scores" && (await visible(".scores")));
+  await press("ArrowDown");
+  check("Scores view fits (nothing cut off)", await page.$eval("#facts", (n) => n.scrollHeight <= n.clientHeight));
 
   await press("ArrowRight", 2);
   check("Right moves along the row", (await text("#facts-title")) === "Sample title 3");

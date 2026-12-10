@@ -170,17 +170,17 @@ ul { list-style: none; }
 
 .stage {
   position: relative;
-  height: 702px;
+  height: 657px;
   padding: var(--safe-y) var(--safe-x) 0;
   display: grid;
-  grid-template-columns: 1120px 1fr;
+  grid-template-columns: 1040px 1fr;
   gap: 56px;
 }
 
 .stage-media {
   position: relative;
-  width: 1120px;
-  height: 630px;
+  width: 1040px;
+  height: 585px;
   border-radius: 28px;
   overflow: hidden;
   background: var(--surface);
@@ -209,8 +209,12 @@ ul { list-style: none; }
   display: flex;
   flex-direction: column;
   min-width: 0;
-  height: 630px; /* the trailer's height: never spills onto the rows */
+  height: 585px; /* the trailer's height: never spills onto the rows */
   overflow: hidden;
+  /* room for focus rings, without moving the text */
+  margin: 0 -12px;
+  padding: 0 12px;
+  box-sizing: content-box;
 }
 
 .facts-service {
@@ -238,21 +242,21 @@ ul { list-style: none; }
   color: var(--subtle);
 }
 
-.scores { margin-top: 28px; }
+.scores { margin-top: 18px; }
 
 .score {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  padding: 9px 0;
+  padding: 7px 0;
   border-top: 2px solid var(--overlay);
-  font-size: 28px;
+  font-size: 26px;
 }
 
 .score dt { color: var(--subtle); }
 
 .score dd {
-  font-size: 34px;
+  font-size: 31px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -284,22 +288,48 @@ ul { list-style: none; }
   color: #f6c177; /* Rose Pine gold */
 }
 
+/* Scores | About: one panel, two views */
+.facts-tabs {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 6px;
+  align-self: flex-start;
+  border-radius: 999px;
+  background: var(--surface);
+  transition: box-shadow 160ms ease-out;
+}
+
+.facts-tabs.is-focused { box-shadow: 0 0 0 4px var(--base), 0 0 0 8px var(--iris); }
+
+.facts-tab {
+  padding: 8px 26px;
+  border-radius: 999px;
+  font-size: 24px;
+  color: var(--subtle);
+}
+
+.facts-tab.is-on { background: var(--overlay); color: var(--text); }
+
+.facts[data-view="about"] .scores { display: none; }
+.facts[data-view="scores"] .facts-overview { display: none; }
+
 .facts > .facts-overview {
   flex-shrink: 1;
   min-height: 0;
   margin-top: 22px;
-  font-size: 24px;
-  line-height: 1.4;
-  color: var(--subtle);
+  font-size: 27px;
+  line-height: 1.45;
+  color: var(--text);
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 9;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
 .facts-hint {
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: 6px;
   font-size: 24px;
   color: var(--muted);
 }
@@ -331,14 +361,14 @@ ul { list-style: none; }
 
 .card {
   flex: none;
-  width: 300px;
+  width: 375px;
 }
 
 .card-art {
   position: relative;
-  width: 300px;
-  height: 169px;
-  border-radius: 18px;
+  width: 375px;
+  height: 211px;
+  border-radius: 20px;
   overflow: hidden;
   background: var(--surface);
   filter: brightness(0.7);
