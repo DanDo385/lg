@@ -8,70 +8,85 @@
 </head>
 <body>
   <main class="home" id="home" hidden>
-    <header class="now">
-      <p class="clock"><span class="clock-time" id="time">--:--</span><span class="clock-period" id="period"></span></p>
-      <p class="date" id="date"></p>
-    </header>
+    <div class="home-main" id="home-main">
+      <header class="now">
+        <p class="clock"><span class="clock-time" id="time">--:--</span><span class="clock-period" id="period"></span></p>
+        <p class="date" id="date"></p>
+      </header>
 
-    <section class="apps" aria-label="Apps">
-      <ul class="grid" id="grid"></ul>
-      <p class="focused-name" id="focused-name" aria-live="polite"></p>
-    </section>
+      <section class="apps" aria-label="Apps">
+        <ul class="grid" id="grid"></ul>
+        <p class="focused-name" id="focused-name" aria-live="polite"></p>
+      </section>
 
-    <nav class="utilities" aria-label="System">
-      <ul id="utilities"></ul>
-    </nav>
+      <nav class="utilities" aria-label="System">
+        <ul id="utilities"></ul>
+      </nav>
+    </div>
+
+    <!-- A pick's trailer and details, after it has had focus for a couple of seconds. -->
+    <section class="home-preview" id="home-preview" hidden></section>
+
+    <aside class="picks" id="picks" aria-label="Top picks for you">
+      <h2 class="picks-head">Top picks for you</h2>
+      <p class="picks-note" id="picks-note">Loading</p>
+      <div class="picks-window"><ul class="picks-list" id="picks-list"></ul></div>
+      <p class="picks-hint" id="picks-hint"></p>
+    </aside>
   </main>
 
   <main class="browse" id="browse" hidden>
-    <div class="stage">
-      <div class="stage-media">
-        <img class="stage-backdrop" id="stage-backdrop" alt="" hidden>
-        <div class="stage-trailer" id="stage-trailer"></div>
-      </div>
-
-      <aside class="facts" id="facts" data-view="scores" aria-live="polite">
-        <p class="facts-service" id="facts-service"></p>
-        <h1 class="facts-title" id="facts-title"></h1>
-        <p class="facts-meta" id="facts-meta"></p>
-
-        <div class="facts-tabs" id="facts-tabs" role="tablist" aria-label="Show in this panel">
-          <span class="facts-tab" role="tab" data-view="scores">Scores</span>
-          <span class="facts-tab" role="tab" data-view="about">About</span>
-        </div>
-
-        <dl class="scores">
-          <div class="score"><dt>Rotten Tomatoes critics</dt><dd id="score-rt-critic"></dd></div>
-          <div class="score"><dt>Rotten Tomatoes audience</dt><dd id="score-rt-audience"></dd></div>
-          <div class="score"><dt>IMDb</dt><dd id="score-imdb"></dd></div>
-          <div class="score"><dt>Metacritic</dt><dd id="score-metacritic"></dd></div>
-          <div class="score score-stars">
-            <dt>Stars</dt>
-            <dd>
-              <span class="stars" aria-hidden="true"><span class="stars-empty">★★★★★</span><span class="stars-fill" id="score-stars-fill">★★★★★</span></span>
-              <span id="score-stars"></span>
-            </dd>
-          </div>
-          <div class="score score-yours"><dt>Your score</dt><dd id="score-yours"></dd></div>
-        </dl>
-
-        <p class="facts-overview" id="facts-overview"></p>
-        <p class="facts-hint" id="facts-hint"></p>
-      </aside>
-    </div>
+    <div class="stage" id="browse-stage"></div>
 
     <div class="shelves">
       <div class="shelves-track" id="shelves-track"></div>
     </div>
   </main>
 
+  <!-- One title's trailer and facts. lib/detail.js fills a copy for browse and for the home preview. -->
+  <template id="detail-template">
+    <div class="stage-media">
+      <img class="stage-backdrop" alt="" hidden>
+      <div class="stage-trailer"></div>
+    </div>
+
+    <aside class="facts" data-view="scores" aria-live="polite">
+      <p class="facts-service"></p>
+      <h1 class="facts-title"></h1>
+      <p class="facts-meta"></p>
+
+      <div class="facts-tabs" role="tablist" aria-label="Show in this panel">
+        <span class="facts-tab" role="tab" data-view="scores">Scores</span>
+        <span class="facts-tab" role="tab" data-view="about">About</span>
+      </div>
+
+      <dl class="scores">
+        <div class="score"><dt data-short="RT critics">Rotten Tomatoes critics</dt><dd data-score="rtCritic"></dd></div>
+        <div class="score"><dt data-short="RT audience">Rotten Tomatoes audience</dt><dd data-score="rtAudience"></dd></div>
+        <div class="score"><dt>IMDb</dt><dd data-score="imdb"></dd></div>
+        <div class="score"><dt>Metacritic</dt><dd data-score="metacritic"></dd></div>
+        <div class="score score-stars">
+          <dt data-short="TMDB">Stars</dt>
+          <dd>
+            <span class="stars" aria-hidden="true"><span class="stars-empty">★★★★★</span><span class="stars-fill">★★★★★</span></span>
+            <span data-score="stars"></span>
+          </dd>
+        </div>
+        <div class="score score-yours"><dt>Your score</dt><dd data-score="yours"></dd></div>
+      </dl>
+
+      <p class="facts-overview"></p>
+      <p class="facts-hint"></p>
+    </aside>
+  </template>
+
   <div class="rate" id="rate" role="dialog" aria-modal="true" aria-labelledby="rate-question" hidden>
     <div class="rate-card">
       <h2 class="rate-question" id="rate-question"></h2>
       <p class="rate-context" id="rate-context"></p>
-      <ul class="rate-stars" id="rate-stars" aria-hidden="true"></ul>
+      <ol class="rate-scale" id="rate-scale" aria-hidden="true"></ol>
       <p class="rate-label" id="rate-label" aria-live="polite"></p>
-      <p class="rate-keys">Left and Right to choose, OK to save</p>
+      <p class="rate-keys">Left and Right or the number keys to choose (0 is 10), OK to save</p>
     </div>
   </div>
 
@@ -84,6 +99,7 @@
   <script src="lib/ratings.js"></script>
   <script src="lib/recommend.js"></script>
   <script src="lib/catalog.js"></script>
+  <script src="lib/detail.js"></script>
   <script src="lib/focus.js"></script>
   <script src="screens/home.js"></script>
   <script src="screens/browse.js"></script>

@@ -1,4 +1,4 @@
-// Your scores (1-5 stars). Saved on the TV first, then sent to the ratings
+// Your scores (whole numbers, 1-10). Saved on the TV first, then sent to the ratings
 // service on the Mac (server/ratings_server.py, SQLite). Scores made while the
 // Mac is unreachable wait in an outbox and go out on the next sync.
 (function () {
@@ -7,7 +7,20 @@
   var cfg = window.HOME_RATINGS || {};
   var MIRROR_KEY = "home.ratings";   // key -> rating, what the screens read
   var OUTBOX_KEY = "home.ratings.outbox";
+  var SCALE_KEY = "home.ratings.scale";
+  var SCALE = 10;
   var flushing = null;
+
+  // The first version scored 1-5 stars. Moving to 1-10 started everyone over:
+  // drop the old scores, anything still queued, and recommendations built on them.
+  if (Home.store.get(SCALE_KEY) !== SCALE) {
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (k === MIRROR_KEY || k === OUTBOX_KEY || k.indexOf("home.rec.") === 0) localStorage.removeItem(k);
+      });
+    } catch (e) { /* storage off: nothing to reset */ }
+    Home.store.set(SCALE_KEY, SCALE);
+  }
 
   function mirror() { return Home.store.get(MIRROR_KEY) || {}; }
   function outbox() { return Home.store.get(OUTBOX_KEY) || []; }
@@ -63,7 +76,7 @@
     });
   }
 
-  function rate(title, stars, source, appId) {
+  function rate(title, score, source, appId) {
     var entry = {
       key: title.type + ":" + title.id,
       type: title.type,
@@ -71,7 +84,7 @@
       title: title.title,
       year: title.year,
       appId: appId,
-      stars: stars,
+      score: score,
       source: source,
       genres: title.genres || [],
       ratedAt: Date.now(),
@@ -92,6 +105,7 @@
     all: function () { var m = mirror(); return Object.keys(m).map(function (k) { return m[k]; }); },
     pending: function () { return outbox().length; },
     rate: rate,
+    SCALE: SCALE,
     sync: sync,
   };
 })();

@@ -66,7 +66,14 @@ try {
   const page = await browser.newPage();
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error" && !/favicon|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  // Scores from the old 1-5 star version, which the 1-10 scale resets.
+  await page.evaluateOnNewDocument(() => {
+    if (localStorage.getItem("home.ratings.scale")) return;
+    localStorage.setItem("home.ratings", JSON.stringify({ v: { "movie:1": { key: "movie:1", stars: 4 } }, exp: 0 }));
+    localStorage.setItem("home.ratings.outbox", JSON.stringify({ v: [{ key: "movie:1", stars: 4 }], exp: 0 }));
+  });
   await page.goto(base, { waitUntil: "load" });
+  check("old 1-5 star scores are reset", (await page.evaluate(() => window.Home.ratings.all().length + window.Home.ratings.pending())) === 0);
 
   const press = async (key, n = 1) => { for (let i = 0; i < n; i++) await page.keyboard.press(key); await sleep(60); };
   const holdOk = async () => { await page.keyboard.down("Enter"); await sleep(800); await page.keyboard.up("Enter"); await sleep(60); };
@@ -80,81 +87,133 @@ try {
     JSON.stringify(tiles) === JSON.stringify(["Netflix", "YouTube", "Prime Video", "HBO Max", "Paramount+", "Apple TV"]), tiles.join(", "));
   check("Netflix has focus at start", (await text("#focused-name")) === "Netflix");
   check("clock shows a time", /^\d{1,2}:\d{2}$/.test(await text("#time")));
+  check("app tiles are 230px (20% larger)", (await page.$eval(".tile", (n) => n.offsetWidth)) === 230);
+  const homeBox = await page.$eval("#home-main", (n) => n.getBoundingClientRect().width);
+  const picksBox = await page.$eval("#picks", (n) => n.getBoundingClientRect().left);
+  check("apps take the left 65%, picks the right 35%", homeBox === 1248 && picksBox === 1248, `${homeBox} / ${picksBox}`);
+  await page.waitForFunction(() => document.querySelectorAll("#picks-list .pick").length > 0);
+  const picks = await page.$$eval("#picks-list .pick", (ns) => ns.map((n) => [n.querySelector(".pick-title").textContent, n.querySelector(".pick-service").textContent]));
+  check("top picks list titles with their service", picks.length >= 5 && picks.every(([t, s]) => t && s), JSON.stringify(picks.slice(0, 3)));
   await shot("1-home");
+
+  // ---- top picks: scroll, preview, score ----
+  await press("ArrowRight", 3);
+  check("Right past the last tile in a row enters the picks", await page.$eval("#picks-list .pick", (n) => n.classList.contains("is-focused")));
+  check("the app tile loses its highlight", (await page.$$(".tile.is-focused")).length === 0);
+  await sleep(700);
+  check("no preview before a couple of seconds", !(await visible("#home-preview")) && (await visible("#home-main")));
+  await sleep(1800);
+  check("resting on a pick opens its preview on the left", (await visible("#home-preview")) && !(await visible("#home-main")));
+  check("preview names the pick", (await text("#home-preview .facts-title")) === picks[0][0]);
+  check("preview says which service it's on", (await text("#home-preview .facts-service")).startsWith(picks[0][1]));
+  await sleep(400);
+  const pScores = await Promise.all(["rtCritic", "rtAudience", "imdb", "metacritic"].map((k) => text(`#home-preview [data-score="${k}"]`)));
+  check("preview lists RT critics, RT audience, IMDb, Metacritic", pScores.every((v) => v && v !== "…"), pScores.join(" | "));
+  check("preview stays inside the left 65%", await page.$eval("#home-preview", (n) => n.getBoundingClientRect().right <= 1248));
+  check("preview shows scores and the description together, no toggle", (await visible("#home-preview .scores")) &&
+    (await visible("#home-preview .facts-overview")) && !(await visible("#home-preview .facts-tabs")));
+  check("the description fits above the hint", await page.$eval("#home-preview", (n) => {
+    const o = n.querySelector(".facts-overview").getBoundingClientRect(), h = n.querySelector(".facts-hint").getBoundingClientRect();
+    return o.bottom <= h.top && h.bottom <= 1080; }));
+  await shot("1b-preview");
+  await press("ArrowDown");
+  check("Down scrolls the picks and the preview follows", (await text("#home-preview .facts-title")) === picks[1][0] &&
+    (await page.$eval("#picks-list .pick:nth-child(2)", (n) => n.classList.contains("is-focused"))));
+  await press("ArrowDown", 7);
+  const shift = await page.$eval("#picks-list", (n) => n.style.transform);
+  check("the list scrolls to keep the focused pick in view", /translateY\(-\d+px\)/.test(shift), shift);
+  await press("ArrowUp", 7);
+  const scored = await text("#home-preview .facts-title");
+  await holdOk();
+  check("holding OK on a pick opens the score sheet", (await text("#rate-question")) === `Score ${scored}`);
+  await press("9");
+  check("number keys pick a score", (await text("#rate-label")).startsWith("9/10"));
+  await shot("1d-score");
+  await press("Enter");
+  await sleep(300);
+  check("saving confirms the score", (await text("#status")) === `Saved: 9/10 for ${scored}`);
+  check("the score is kept as 9 of 10", (await page.evaluate((t) => window.Home.ratings.all().find((r) => r.title === t).score, scored)) === 9);
+  await page.waitForFunction((t) => ![...document.querySelectorAll(".pick-title")].some((n) => n.textContent === t), {}, scored);
+  check("a scored title leaves the picks and the preview moves to the next", (await text("#home-preview .facts-title")) !== scored &&
+    (await visible("#home-preview")));
+  await press("ArrowLeft");
+  check("Left goes back to the apps and closes the preview", (await visible("#home-main")) && !(await visible("#home-preview")) &&
+    (await text("#focused-name")) === "Prime Video");
+  await press("ArrowLeft", 2);
 
   await press("ArrowRight");
   check("Right moves to YouTube", (await text("#focused-name")) === "YouTube");
   await press("Enter");
   check("OK on YouTube opens it directly (no browse screen)",
     (await text("#status")).includes("opens YouTube") && !(await visible("#browse")));
-  await press("ArrowDown");
+  await press("ArrowDown", 2);
   check("Down reaches Settings", (await page.$eval(".utility", (n) => n.classList.contains("is-focused"))));
-  await press("ArrowUp");
+  await press("ArrowUp", 2);
   await press("ArrowLeft");
 
   // ---- browse ----
   await press("Enter");
   await sleep(300);
   check("OK on Netflix opens its browse screen", await visible("#browse"));
-  check("browse screen names the service", (await text("#facts-service")) === "Netflix");
+  check("browse screen names the service", (await text("#browse .facts-service")) === "Netflix");
   const shelfNames = await page.$$eval(".shelf-name", (ns) => ns.map((n) => n.textContent));
   check("three rows in order", JSON.stringify(shelfNames) === JSON.stringify(["New and trending", "Continue watching", "We think you'd like"]), shelfNames.join(", "));
   check("first row filled", (await page.$$eval(".shelf:nth-child(1) .card", (ns) => ns.length)) === 10);
   check("empty Continue watching row explains itself",
     (await text(".shelf:nth-child(2) .shelf-note")).startsWith("Shows and movies you open from here"));
-  check("first title focused and named in the panel", (await text("#facts-title")) === "Sample title 1");
+  check("first title focused and named in the panel", (await text("#browse .facts-title")) === "Sample title 1");
   await sleep(400);
-  const scores = await Promise.all(["#score-rt-critic", "#score-rt-audience", "#score-imdb", "#score-metacritic"].map(text));
+  const scores = await Promise.all(['#browse [data-score="rtCritic"]', '#browse [data-score="rtAudience"]', '#browse [data-score="imdb"]', '#browse [data-score="metacritic"]'].map(text));
   check("panel shows RT critics, RT audience, IMDb, Metacritic", scores.every((s) => s && s !== "…"), scores.join(" | "));
-  check("panel shows stars", /^\d\.\d$/.test(await text("#score-stars")));
-  check("panel shows not scored yet", (await text("#score-yours")) === "Not scored");
+  check("panel shows stars", /^\d\.\d$/.test(await text('#browse [data-score="stars"]')));
+  check("panel shows not scored yet", (await text('#browse [data-score="yours"]')) === "Not scored");
   check("title cards are 375px wide (25% larger)", (await page.$eval(".card", (n) => n.offsetWidth)) === 375);
   await shot("2-browse");
 
   // ---- Scores | About tabs ----
-  const view = () => page.$eval("#facts", (n) => n.dataset.view);
-  check("panel starts on Scores, description hidden", (await view()) === "scores" && !(await visible("#facts-overview")));
+  const view = () => page.$eval("#browse .facts", (n) => n.dataset.view);
+  check("panel starts on Scores, description hidden", (await view()) === "scores" && !(await visible("#browse .facts-overview")));
   await press("ArrowUp");
-  check("Up from the top row focuses the tabs", await page.$eval("#facts-tabs", (n) => n.classList.contains("is-focused")));
+  check("Up from the top row focuses the tabs", await page.$eval("#browse .facts-tabs", (n) => n.classList.contains("is-focused")));
   await press("ArrowRight");
-  check("Right switches to About", (await view()) === "about" && !(await visible(".scores")));
-  const about = await page.$eval("#facts-overview", (n) => ({ text: n.textContent, shown: n.clientHeight, full: n.scrollHeight }));
+  check("Right switches to About", (await view()) === "about" && !(await visible("#browse .scores")));
+  const about = await page.$eval("#browse .facts-overview", (n) => ({ text: n.textContent, shown: n.clientHeight, full: n.scrollHeight }));
   check("About shows the whole description", about.text.length > 0 && about.full <= about.shown + 1, JSON.stringify(about));
-  check("panel content fits (nothing cut off)", await page.$eval("#facts", (n) => n.scrollHeight <= n.clientHeight));
+  check("panel content fits (nothing cut off)", await page.$eval("#browse .facts", (n) => n.scrollHeight <= n.clientHeight));
   await shot("2b-about");
   await press("ArrowDown");
-  check("Down returns to the same title", !(await page.$eval("#facts-tabs", (n) => n.classList.contains("is-focused"))) &&
-    (await text("#facts-title")) === "Sample title 1");
+  check("Down returns to the same title", !(await page.$eval("#browse .facts-tabs", (n) => n.classList.contains("is-focused"))) &&
+    (await text("#browse .facts-title")) === "Sample title 1");
   await press("ArrowUp");
   await press("ArrowLeft");
-  check("Left switches back to Scores", (await view()) === "scores" && (await visible(".scores")));
+  check("Left switches back to Scores", (await view()) === "scores" && (await visible("#browse .scores")));
   await press("ArrowDown");
-  check("Scores view fits (nothing cut off)", await page.$eval("#facts", (n) => n.scrollHeight <= n.clientHeight));
+  check("Scores view fits (nothing cut off)", await page.$eval("#browse .facts", (n) => n.scrollHeight <= n.clientHeight));
 
   await press("ArrowRight", 2);
-  check("Right moves along the row", (await text("#facts-title")) === "Sample title 3");
+  check("Right moves along the row", (await text("#browse .facts-title")) === "Sample title 3");
   await press("ArrowDown");
   check("Down skips the empty row to We think you'd like",
     (await page.$eval(".shelf:nth-child(3) .card.is-focused", () => true).catch(() => false)));
 
   // ---- score while browsing (hold OK) ----
-  const before = await text("#facts-title");
+  const before = await text("#browse .facts-title");
   await holdOk();
   check("holding OK opens the score sheet", await visible("#rate"));
   check("sheet names the title", (await text("#rate-question")) === `Score ${before}`);
   await press("ArrowRight");
-  check("Right raises the score", (await text("#rate-label")).startsWith("4 stars"));
+  check("Right raises the score", (await text("#rate-label")).startsWith("7/10"));
   await shot("3-score");
   await press("Enter");
   check("OK saves and closes the sheet", !(await visible("#rate")));
-  check("panel shows your score", (await text("#score-yours")).endsWith("4/5"));
+  check("panel shows your score", (await text('#browse [data-score="yours"]')) === "7/10");
   check("browse screen still there after scoring", await visible("#browse"));
 
   // ---- after watching ----
   await press("ArrowUp");
   await press("Enter"); // short press: opens the service
   check("short OK opens the service, not the sheet", !(await visible("#rate")) && (await text("#status")).includes("Netflix"));
-  const watchedTitle = await text("#facts-title");
+  const watchedTitle = await text("#browse .facts-title");
   await page.evaluate(() => { window.Home.WATCHED_MIN_MS = 0; window.Home.checkWatched(); });
   check("coming back asks how it was", (await text("#rate-question")) === `How was ${watchedTitle}?`);
   await press("Escape");
@@ -171,11 +230,11 @@ try {
 
   // ---- ratings reach SQLite through the service ----
   await page.evaluate(() => window.Home.ratings.rate(
-    { type: "movie", id: 27205, title: "Inception", year: "2010", genres: [28, 878] }, 5, "after-watching", "netflix"));
+    { type: "movie", id: 27205, title: "Inception", year: "2010", genres: [28, 878] }, 9, "after-watching", "netflix"));
   await sleep(800);
   const rows = await (await fetch(`http://127.0.0.1:${ratingsPort}/ratings`, { headers: { Authorization: `Bearer ${TOKEN}` } })).json();
   check("a real title's score is stored by the ratings service",
-    rows.ratings.length === 1 && rows.ratings[0].title === "Inception" && rows.ratings[0].stars === 5, JSON.stringify(rows));
+    rows.ratings.length === 1 && rows.ratings[0].title === "Inception" && rows.ratings[0].score === 9, JSON.stringify(rows));
   check("nothing left in the outbox", (await page.evaluate(() => window.Home.ratings.pending())) === 0);
 
   check("no script errors", errors.length === 0, errors.join(" / "));

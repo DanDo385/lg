@@ -28,32 +28,66 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 TRAILER_KEY = re.compile(r"[A-Za-z0-9_-]{6,20}")
+# The trailer player. YouTube's IFrame API lets it drop captions and loop without
+# a playlist (a playlist adds previous/next buttons). The player is taller than
+# the window: YouTube letterboxes the video into the middle, so its title bar,
+# logo and "More videos" fall in the bars, which are cut off.
 TRAILER_PAGE = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Trailer</title>
-<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style>
-</head><body><iframe src="{src}" allow="autoplay; encrypted-media" tabindex="-1"></iframe></body></html>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+/* taller than the screen: YouTube's title bar and logo fall outside and are cropped */
+iframe{position:absolute;left:0;top:-14%;width:100%;height:128%;border:0;pointer-events:none}
+</style>
+</head><body><iframe id="player" src="{src}" allow="autoplay; encrypted-media" tabindex="-1"></iframe>
+<script>
+// A plain embed (the IFrame API's origin check fails inside the TV app), driven by
+// postMessage: keep captions off however the account is set.
+var player = document.getElementById("player");
+function send(func, args) {
+  player.contentWindow.postMessage(JSON.stringify({event: "command", func: func, args: args || []}), "*");
+}
+// YouTube posts its events back once we're listening; an error means it won't play
+// here (usually embedding blocked), so tell the launcher to show the backdrop.
+window.addEventListener("message", function (e) {
+  var d; try { d = JSON.parse(e.data); } catch (x) { return; }
+  if (d && d.event === "onError" && window.parent !== window) window.parent.postMessage("lg-home:trailer-unavailable", "*");
+});
+player.addEventListener("load", function () {
+  player.contentWindow.postMessage(JSON.stringify({event: "listening", id: 1}), "*");
+  var tries = 0, timer = setInterval(function () {
+    send("unloadModule", ["captions"]);
+    send("unloadModule", ["cc"]);
+    if (++tries > 10) clearInterval(timer);
+  }, 1000);
+});
+</script>
+</body></html>
 """
 
 REPO = Path(__file__).resolve().parent.parent
 DEFAULT_DB = REPO / "data" / "ratings.db"
 DEFAULT_TOKEN_FILE = Path.home() / ".config" / "lg-home" / "token"
 
+# Scores are whole numbers from 1 to 10. The first version kept 1 to 5 stars in a
+# table named "ratings"; that table is dropped (scores were reset with the new scale).
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS ratings (
+DROP TABLE IF EXISTS ratings;
+CREATE TABLE IF NOT EXISTS scores (
   key        TEXT PRIMARY KEY,          -- "movie:<tmdb id>" or "tv:<tmdb id>"
   media_type TEXT NOT NULL CHECK (media_type IN ('movie', 'tv')),
   tmdb_id    INTEGER NOT NULL,
   title      TEXT NOT NULL,
   year       TEXT,
   service    TEXT,                      -- webOS app id it was watched on
-  stars      INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+  score      INTEGER NOT NULL CHECK (score BETWEEN 1 AND 10),
   source     TEXT NOT NULL CHECK (source IN ('after-watching', 'browsing')),
   genres     TEXT NOT NULL DEFAULT '[]',-- TMDB genre ids, JSON array
   rated_at   INTEGER NOT NULL           -- unix ms, from the TV
 );
 """
 
-FIELDS = ("key", "media_type", "tmdb_id", "title", "year", "service", "stars", "source", "genres", "rated_at")
+FIELDS = ("key", "media_type", "tmdb_id", "title", "year", "service", "score", "source", "genres", "rated_at")
 
 
 class ValidationError(ValueError):
@@ -82,9 +116,9 @@ def validate(body: object) -> dict:
     title = body.get("title")
     if not isinstance(title, str) or not title.strip():
         raise ValidationError("title is required")
-    stars = body.get("stars")
-    if not isinstance(stars, int) or isinstance(stars, bool) or not 1 <= stars <= 5:
-        raise ValidationError("stars must be a whole number from 1 to 5")
+    score = body.get("score")
+    if not isinstance(score, int) or isinstance(score, bool) or not 1 <= score <= 10:
+        raise ValidationError("score must be a whole number from 1 to 10")
     source = body.get("source")
     if source not in ("after-watching", "browsing"):
         raise ValidationError("source must be 'after-watching' or 'browsing'")
@@ -101,7 +135,7 @@ def validate(body: object) -> dict:
         "title": title.strip(),
         "year": str(body.get("year") or "")[:4],
         "service": str(body.get("appId") or "")[:200],
-        "stars": stars,
+        "score": score,
         "source": source,
         "genres": json.dumps(genres),
         "rated_at": rated_at,
@@ -111,10 +145,10 @@ def validate(body: object) -> dict:
 def save(conn: sqlite3.Connection, row: dict) -> None:
     # A later score replaces an earlier one; an older queued score never overwrites a newer one.
     conn.execute(
-        f"INSERT INTO ratings ({', '.join(FIELDS)}) VALUES ({', '.join('?' for _ in FIELDS)}) "
+        f"INSERT INTO scores ({', '.join(FIELDS)}) VALUES ({', '.join('?' for _ in FIELDS)}) "
         "ON CONFLICT(key) DO UPDATE SET "
         + ", ".join(f"{f}=excluded.{f}" for f in FIELDS if f != "key")
-        + " WHERE excluded.rated_at >= ratings.rated_at",
+        + " WHERE excluded.rated_at >= scores.rated_at",
         [row[f] for f in FIELDS],
     )
     conn.commit()
@@ -128,7 +162,7 @@ def to_json(r: sqlite3.Row) -> dict:
         "title": r["title"],
         "year": r["year"],
         "appId": r["service"],
-        "stars": r["stars"],
+        "score": r["score"],
         "source": r["source"],
         "genres": json.loads(r["genres"]),
         "ratedAt": r["rated_at"],
@@ -170,9 +204,9 @@ def make_handler(conn: sqlite3.Connection, token: str):
             key = (parse_qs(urlsplit(self.path).query).get("v") or [""])[0]
             if not TRAILER_KEY.fullmatch(key):
                 return self._send(400, {"error": "v must be a YouTube video id"})
-            src = ("https://www.youtube-nocookie.com/embed/" + key + "?autoplay=1&controls=0&rel=0"
-                   "&playsinline=1&iv_load_policy=3&cc_load_policy=0&disablekb=1&fs=0&loop=1&playlist=" + key)
-            body = TRAILER_PAGE.replace("{src}", src).encode()
+            body = TRAILER_PAGE.replace("{src}", "https://www.youtube-nocookie.com/embed/" + key
+                                 + "?autoplay=1&controls=0&rel=0&playsinline=1&iv_load_policy=3"
+                                 "&cc_load_policy=0&disablekb=1&fs=0&enablejsapi=1&loop=1&playlist=" + key).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -190,7 +224,7 @@ def make_handler(conn: sqlite3.Connection, token: str):
                 return self._send(404, {"error": "not found"})
             if not self._authorized():
                 return
-            rows = conn.execute("SELECT * FROM ratings ORDER BY rated_at DESC").fetchall()
+            rows = conn.execute("SELECT * FROM scores ORDER BY rated_at DESC").fetchall()
             self._send(200, {"ratings": [to_json(r) for r in rows]})
 
         def do_POST(self):
@@ -206,7 +240,7 @@ def make_handler(conn: sqlite3.Connection, token: str):
             except (ValidationError, json.JSONDecodeError, ValueError) as e:
                 return self._send(400, {"error": str(e)})
             save(conn, row)
-            saved = conn.execute("SELECT * FROM ratings WHERE key = ?", (row["key"],)).fetchone()
+            saved = conn.execute("SELECT * FROM scores WHERE key = ?", (row["key"],)).fetchone()
             self._send(200, {"rating": to_json(saved)})
 
         def do_DELETE(self):
@@ -215,7 +249,7 @@ def make_handler(conn: sqlite3.Connection, token: str):
             if not self._authorized():
                 return
             key = unquote(self.path[len("/ratings/"):])
-            cur = conn.execute("DELETE FROM ratings WHERE key = ?", (key,))
+            cur = conn.execute("DELETE FROM scores WHERE key = ?", (key,))
             conn.commit()
             self._send(200, {"deleted": cur.rowcount})
 

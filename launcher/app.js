@@ -27,6 +27,7 @@
 
     openApp: function (app) {
       browse.clearStage(); // stop any trailer audio before the app takes over
+      home.pause();
       showStatus("Opening " + app.name);
       Home.launchApp(app.id).then(hideStatus).catch(function (err) {
         if (err && err.preview) showStatus("Preview: on the TV this opens " + app.name, 2400);
@@ -43,7 +44,7 @@
     askScore: function (options) {
       var done = options.onDone;
       options.onDone = function (entry) {
-        if (entry) showStatus("Saved: " + entry.stars + (entry.stars === 1 ? " star for " : " stars for ") + entry.title, 2500);
+        if (entry) showStatus("Saved: " + entry.score + "/10 for " + entry.title, 2500);
         if (done) done(entry);
       };
       sheet.show(options);
@@ -57,7 +58,10 @@
     Home.store.set(WATCH_KEY, null);
     if (Date.now() - w.at < Home.WATCHED_MIN_MS) return;
     router.askScore({ title: w.title, appId: w.appId, appName: w.appName, source: "after-watching",
-      onDone: function () { if (router.screen === browse) browse.focus.refresh(); } });
+      onDone: function () {
+        if (router.screen === browse) browse.focus.refresh();
+        if (router.screen === home) home.loadPicks();
+      } });
   }
 
   function showStatus(text, hideAfter) {
@@ -88,7 +92,7 @@
   var okHeld = false;
   document.addEventListener("keydown", function (e) {
     var k = KEYS[e.keyCode];
-    var isNumber = e.keyCode >= 49 && e.keyCode <= 53;
+    var isNumber = e.keyCode >= 48 && e.keyCode <= 57; // 1-9, and 0 for 10, on the score sheet
     if (!k && !isNumber) return;
     e.preventDefault();
     if (k === "ok") {
@@ -113,7 +117,7 @@
   document.addEventListener("webOSRelaunch", function () { hideStatus(); checkWatched(); Home.ratings.sync(); });
   // Leaving the app (another app opened, TV off): silence the trailer.
   document.addEventListener("visibilitychange", function () {
-    if (document.hidden) { browse.clearStage(); return; }
+    if (document.hidden) { browse.clearStage(); home.pause(); return; }
     checkWatched();
     Home.ratings.sync();
     if (router.screen === browse && !sheet.open) browse.focus.refresh(); // bring the trailer back

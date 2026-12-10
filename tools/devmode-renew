@@ -1,0 +1,36 @@
+#!/bin/sh
+# Keep the TV's Developer Mode from expiring (a session lasts 1000 hours, and the
+# launcher is uninstalled when it runs out). Reads the session token from the TV with
+# ares-novacom and asks LG's server to restart the countdown. The token is never
+# printed or stored.
+#   tools/devmode-renew          renew now
+#   tools/devmode-renew --check  only report the time left
+# LG_DEVICE names the ares device (default qned).
+set -eu
+device=${LG_DEVICE:-qned}
+PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin"
+for d in "$HOME"/.local/share/mise/installs/node/*/bin; do [ -d "$d" ] && PATH="$PATH:$d"; done
+
+token=$(ares-novacom -d "$device" --run 'cat /var/luna/preferences/devmode_enabled' 2>/dev/null \
+  | grep -E '^[A-Za-z0-9]{32,}$' | tail -1) || true
+if [ -z "$token" ]; then
+  echo "$(date '+%F %T') could not read the session token (is the TV on and Developer Mode enabled?)" >&2
+  exit 1
+fi
+
+call() { # endpoint -> prints the JSON reply
+  curl -fsS --max-time 30 "https://developer.lge.com/secure/$1.dev?sessionToken=$token"
+}
+ok() { printf '%s' "$1" | grep -q '"result" *: *"success"'; }
+
+if [ "${1:-}" != "--check" ]; then
+  reply=$(call ResetDevModeSession)
+  ok "$reply" || { token=; echo "$(date '+%F %T') renew failed: $reply" >&2; exit 1; }
+fi
+# The check reply is JSON: {"result":"success","errorCode":"200","errorMsg":"999:59:58"},
+# where errorMsg carries the time left (hours:minutes:seconds; a session lasts 1000 hours).
+reply=$(call CheckDevModeSession)
+token=
+ok "$reply" || { echo "$(date '+%F %T') check failed: $reply" >&2; exit 1; }
+left=$(printf '%s' "$reply" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("errorMsg"))')
+echo "$(date '+%F %T') Developer Mode: $left left${1:+ (checked only)}"

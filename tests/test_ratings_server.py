@@ -54,7 +54,7 @@ class RatingsServerTest(unittest.TestCase):
 
     def rating(self, **over):
         body = {"type": "movie", "id": 27205, "title": "Inception", "year": "2010",
-                "appId": "netflix", "stars": 4, "source": "browsing", "genres": [28, 878], "ratedAt": 1000}
+                "appId": "netflix", "score": 8, "source": "browsing", "genres": [28, 878], "ratedAt": 1000}
         body.update(over)
         return body
 
@@ -76,19 +76,31 @@ class RatingsServerTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(len(body["ratings"]), 1)
         r = body["ratings"][0]
-        self.assertEqual((r["title"], r["stars"], r["genres"], r["appId"]), ("Inception", 4, [28, 878], "netflix"))
+        self.assertEqual((r["title"], r["score"], r["genres"], r["appId"]), ("Inception", 8, [28, 878], "netflix"))
 
     def test_lands_in_sqlite_file(self):
-        self.call("POST", "/ratings", self.rating(stars=5, source="after-watching"))
-        row = sqlite3.connect(self.db).execute("SELECT title, stars, source FROM ratings").fetchone()
-        self.assertEqual(row, ("Inception", 5, "after-watching"))
+        self.call("POST", "/ratings", self.rating(score=10, source="after-watching"))
+        row = sqlite3.connect(self.db).execute("SELECT title, score, source FROM scores").fetchone()
+        self.assertEqual(row, ("Inception", 10, "after-watching"))
+
+    def test_old_five_star_table_is_dropped(self):
+        old = Path(self.tmp.name) / "old.db"
+        c = sqlite3.connect(old)
+        c.execute("CREATE TABLE ratings (key TEXT PRIMARY KEY, stars INTEGER)")
+        c.execute("INSERT INTO ratings VALUES ('movie:1', 5)")
+        c.commit()
+        c.close()
+        conn = ratings_server.connect(old)
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        conn.close()
+        self.assertEqual(tables, {"scores"})
 
     def test_newer_score_replaces_older_never_the_reverse(self):
-        self.call("POST", "/ratings", self.rating(stars=2, ratedAt=2000))
-        self.call("POST", "/ratings", self.rating(stars=5, ratedAt=3000))
-        self.call("POST", "/ratings", self.rating(stars=1, ratedAt=2500))  # a stale queued score
+        self.call("POST", "/ratings", self.rating(score=2, ratedAt=2000))
+        self.call("POST", "/ratings", self.rating(score=9, ratedAt=3000))
+        self.call("POST", "/ratings", self.rating(score=1, ratedAt=2500))  # a stale queued score
         _, body, _ = self.call("GET", "/ratings")
-        self.assertEqual([r["stars"] for r in body["ratings"]], [5])
+        self.assertEqual([r["score"] for r in body["ratings"]], [9])
 
     def test_movie_and_show_with_same_id_are_separate(self):
         self.call("POST", "/ratings", self.rating())
@@ -97,7 +109,7 @@ class RatingsServerTest(unittest.TestCase):
         self.assertEqual(sorted(r["key"] for r in body["ratings"]), ["movie:27205", "tv:27205"])
 
     def test_rejects_bad_input(self):
-        for bad in (self.rating(stars=0), self.rating(stars=6), self.rating(stars=3.5), self.rating(stars=True),
+        for bad in (self.rating(score=0), self.rating(score=11), self.rating(score=3.5), self.rating(score=True),
                     self.rating(type="game"), self.rating(id="27205"), self.rating(id=-1),
                     self.rating(title=" "), self.rating(source="other"), self.rating(genres=["x"])):
             status, body, _ = self.call("POST", "/ratings", bad)
@@ -121,8 +133,9 @@ class RatingsServerTest(unittest.TestCase):
             page = r.read().decode()
             self.assertEqual(r.status, 200)
             self.assertTrue(r.headers["Content-Type"].startswith("text/html"))
-        self.assertIn('src="https://www.youtube-nocookie.com/embed/qbkEtYz9acA?autoplay=1', page)
-        self.assertIn('allow="autoplay', page)
+        self.assertIn('embed/qbkEtYz9acA?', page)
+        self.assertIn('send("unloadModule", ["captions"])', page)  # no captions over the trailer
+        self.assertIn("height:128%", page)                # YouTube's title bar and logo cropped off
 
     def test_trailer_page_rejects_anything_but_a_video_id(self):
         for bad in ("", "a\"><script>", "x" * 40):

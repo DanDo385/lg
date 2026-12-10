@@ -5,62 +5,25 @@
   var el = Home.el;
 
   var TRAILER_DELAY = 900;  // ms on a title before its trailer starts
-  var SCORES_DELAY = 250;   // ms before fetching scores, so fast scrolling stays cheap
   var CARD_STEP = 399;      // card width + gap, must match style.css
-  var VIEW_KEY = "home.facts.view"; // "scores" or "about", kept between titles and visits
 
   function BrowseScreen(router) {
+    var self = this;
     this.router = router;
     this.node = document.getElementById("browse");
     this.app = null;
-    this.timers = {};
-    this.focusToken = 0;
-    var self = this;
+    this.track = document.getElementById("shelves-track");
+    this.detail = new Home.Detail(document.getElementById("browse-stage"));
+    this.detail.onView = function () { self.setHint(); };
     this.focus = new Home.Focus({ onChange: function (item, row, col) { self.onFocus(item, row, col); } });
-    this.n = {
-      service: document.getElementById("facts-service"),
-      title: document.getElementById("facts-title"),
-      meta: document.getElementById("facts-meta"),
-      overview: document.getElementById("facts-overview"),
-      hint: document.getElementById("facts-hint"),
-      rtCritic: document.getElementById("score-rt-critic"),
-      rtAudience: document.getElementById("score-rt-audience"),
-      imdb: document.getElementById("score-imdb"),
-      metacritic: document.getElementById("score-metacritic"),
-      stars: document.getElementById("score-stars"),
-      starsFill: document.getElementById("score-stars-fill"),
-      yours: document.getElementById("score-yours"),
-      backdrop: document.getElementById("stage-backdrop"),
-      trailer: document.getElementById("stage-trailer"),
-      track: document.getElementById("shelves-track"),
-      facts: document.getElementById("facts"),
-      tabs: document.getElementById("facts-tabs"),
-    };
     this.onTabs = false; // true while the Scores/About tabs have focus
-    Array.prototype.forEach.call(this.n.tabs.children, function (tab) {
-      tab.addEventListener("click", function () { self.setView(tab.dataset.view); });
-    });
-    this.setView(Home.store.get(VIEW_KEY) || "scores");
   }
-
-  // Switch the panel between scores and the description.
-  BrowseScreen.prototype.setView = function (view) {
-    this.view = view === "about" ? "about" : "scores";
-    this.n.facts.dataset.view = this.view;
-    Array.prototype.forEach.call(this.n.tabs.children, function (tab) {
-      var on = tab.dataset.view === this.view;
-      tab.classList.toggle("is-on", on);
-      tab.setAttribute("aria-selected", String(on));
-    }, this);
-    Home.store.set(VIEW_KEY, this.view);
-    this.setHint();
-  };
 
   BrowseScreen.prototype.setHint = function () {
     if (!this.app) return;
-    this.n.hint.textContent = this.onTabs
+    this.detail.setHint(this.onTabs
       ? "Left and Right to switch, Down to go back"
-      : "OK to watch, hold OK to score, Up for " + (this.view === "scores" ? "About" : "Scores");
+      : "OK to watch, hold OK to score, Up for " + (this.detail.view === "scores" ? "About" : "Scores"));
   };
 
   // Up from the top row puts focus on the tabs; Down takes it back to the title.
@@ -68,23 +31,25 @@
     var cur = this.focus.active;
     if (on && !cur) return;
     this.onTabs = on;
-    this.n.tabs.classList.toggle("is-focused", on);
+    this.detail.focusTabs(on);
     if (cur) cur.node.classList.toggle("is-focused", !on);
     this.setHint();
   };
+
+  // Recommendations say why they're here ("Because you liked ..."); others name the service.
+  BrowseScreen.prototype.label = function (t) { return (t && t.reason) || (this.app ? this.app.name : ""); };
 
   BrowseScreen.prototype.open = function (app) {
     var self = this;
     this.app = app;
     this.focus = new Home.Focus({ onChange: function (item, row, col) { self.onFocus(item, row, col); } });
-    this.n.service.textContent = app.name;
     this.onTabs = false;
-    this.n.tabs.classList.remove("is-focused");
+    this.detail.focusTabs(false);
     this.setHint();
-    this.n.track.textContent = "";
-    this.n.track.style.transform = "";
-    this.clearStage();
-    this.setFacts(null);
+    this.track.textContent = "";
+    this.track.style.transform = "";
+    this.detail.stop();
+    this.detail.setFacts(null);
 
     var shelves = Home.catalog.rows.map(function (def) {
       var section = el("section", "shelf");
@@ -93,7 +58,7 @@
       section.appendChild(list);
       var note = el("p", "shelf-note", "Loading");
       section.appendChild(note);
-      self.n.track.appendChild(section);
+      self.track.appendChild(section);
       return { def: def, section: section, list: list, note: note };
     });
     this.shelves = shelves;
@@ -149,107 +114,15 @@
   };
 
   BrowseScreen.prototype.onFocus = function (item, row, col) {
-    var self = this;
-    var title = item.data;
-    var token = ++this.focusToken;
-
     // Keep the focused row at the top of the shelf area and the card in view.
     var shelf = this.shelves[row];
-    this.n.track.style.transform = "translateY(" + -shelf.section.offsetTop + "px)";
+    this.track.style.transform = "translateY(" + -shelf.section.offsetTop + "px)";
     var shift = Math.max(0, col - 3) * CARD_STEP;
     shelf.list.style.transform = "translateX(" + -shift + "px)";
-
-    this.setFacts(title);
-    this.clearStage();
-    if (title.backdropLarge) {
-      this.n.backdrop.src = title.backdropLarge;
-      this.n.backdrop.hidden = false;
-    }
-
-    clearTimeout(this.timers.scores);
-    this.timers.scores = setTimeout(function () {
-      Home.catalog.scores(title).then(function (s) {
-        if (token === self.focusToken) self.setScores(s);
-      }).catch(function () {
-        if (token === self.focusToken) self.setScores({ failed: true });
-      });
-    }, SCORES_DELAY);
-
-    clearTimeout(this.timers.trailer);
-    this.timers.trailer = setTimeout(function () {
-      Home.catalog.trailer(title).then(function (key) {
-        if (token === self.focusToken && key) self.playTrailer(key);
-      }).catch(function () { /* no trailer: the backdrop stays */ });
-    }, TRAILER_DELAY);
+    this.detail.show(item.data, this.label(item.data), TRAILER_DELAY);
   };
 
-  BrowseScreen.prototype.setFacts = function (t) {
-    var n = this.n;
-    // Recommendations say why they're here ("Because you liked ..."); others name the service.
-    n.service.textContent = (t && t.reason) || (this.app ? this.app.name : "");
-    n.title.textContent = t ? t.title : "";
-    n.meta.textContent = t ? [t.year, t.type === "tv" ? "Series" : "Movie"].filter(Boolean).join(", ") : "";
-    n.overview.textContent = t ? t.overview : "";
-    var pending = t ? "…" : "";
-    [n.rtCritic, n.rtAudience, n.imdb, n.metacritic].forEach(function (d) { d.textContent = pending; d.className = ""; });
-    if (t && t.stars != null) {
-      n.stars.textContent = t.stars.toFixed(1);
-      n.starsFill.style.width = (t.stars / 5) * 100 + "%";
-    } else {
-      n.stars.textContent = t ? "No rating" : "";
-      n.starsFill.style.width = "0%";
-    }
-    this.showYours(t);
-  };
-
-  BrowseScreen.prototype.showYours = function (t) {
-    var mine = t && Home.ratings.get(t);
-    var node = this.n.yours;
-    if (!t) { node.textContent = ""; node.className = ""; return; }
-    if (mine) {
-      node.textContent = "\u2605".repeat(mine.stars) + " " + mine.stars + "/5";
-      node.className = "is-yours";
-    } else {
-      node.textContent = "Not scored";
-      node.className = "is-missing";
-    }
-  };
-
-  BrowseScreen.prototype.setScores = function (s) {
-    var n = this.n;
-    function put(node, value, format) {
-      if (s.failed) { node.textContent = "Unavailable"; node.className = "is-missing"; return; }
-      if (value == null) { node.textContent = "No score"; node.className = "is-missing"; return; }
-      node.textContent = format(value);
-      node.className = "";
-    }
-    put(n.rtCritic, s.rtCritic, function (v) { return Math.round(v) + "%"; });
-    put(n.rtAudience, s.rtAudience, function (v) { return Math.round(v) + "%"; });
-    put(n.imdb, s.imdb, function (v) { return Number(v).toFixed(1); });
-    put(n.metacritic, s.metacritic, function (v) { return String(Math.round(v)); });
-  };
-
-  BrowseScreen.prototype.playTrailer = function (key) {
-    var frame = el("iframe");
-    frame.tabIndex = -1;
-    frame.setAttribute("allow", "autoplay; encrypted-media");
-    // On the TV the app runs from file://, and YouTube refuses embeds without a web
-    // address (error 153). The Mac's service hosts a player page that has one.
-    var host = window.HOME_RATINGS && window.HOME_RATINGS.url;
-    frame.src = host
-      ? host + "/trailer?v=" + encodeURIComponent(key)
-      : "https://www.youtube-nocookie.com/embed/" + key +
-        "?autoplay=1&controls=0&rel=0&playsinline=1&iv_load_policy=3&cc_load_policy=0&disablekb=1&fs=0&loop=1&playlist=" + key;
-    frame.addEventListener("load", function () { frame.classList.add("is-ready"); });
-    this.n.trailer.appendChild(frame);
-  };
-
-  BrowseScreen.prototype.clearStage = function () {
-    clearTimeout(this.timers.trailer);
-    this.n.trailer.textContent = "";
-    this.n.backdrop.hidden = true;
-    this.n.backdrop.removeAttribute("src");
-  };
+  BrowseScreen.prototype.clearStage = function () { this.detail.clearStage(); };
 
   BrowseScreen.prototype.select = function () {
     var item = this.focus.current();
@@ -264,8 +137,7 @@
     if (!item) return;
     var self = this;
     var title = item.data;
-    clearTimeout(this.timers.trailer);
-    this.n.trailer.textContent = ""; // quiet while the sheet is up
+    this.detail.clearStage(); // quiet while the sheet is up
     this.router.askScore({
       title: title,
       appId: this.app.id,
@@ -282,9 +154,9 @@
     if (k === "left" || k === "right" || k === "up" || k === "down") this.touched = true;
     if (this.onTabs) {
       switch (k) {
-        case "left": this.setView("scores"); break;
-        case "right": this.setView("about"); break;
-        case "ok": this.setView(this.view === "scores" ? "about" : "scores"); break;
+        case "left": this.detail.setView("scores"); break;
+        case "right": this.detail.setView("about"); break;
+        case "ok": this.detail.toggleView(); break;
         case "down": this.enterTabs(false); break;
         case "back": this.router.goHome(); break;
       }
@@ -305,9 +177,7 @@
   BrowseScreen.prototype.hide = function () {
     this.node.hidden = true;
     this.app = null;
-    this.focusToken++;
-    clearTimeout(this.timers.scores);
-    this.clearStage();
+    this.detail.stop();
   };
 
   Home.BrowseScreen = BrowseScreen;

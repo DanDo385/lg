@@ -2,12 +2,18 @@
 # Install this Mac's background jobs as launchd agents (start at login, restart if they die):
 #   dev.lg-home.ratings  the ratings service (SQLite in data/ratings.db)
 #   dev.lg-home.guard    keeps the custom home screen in front on the TV
+#   dev.lg-home.devmode  renews the TV's Developer Mode session once a day
 set -eu
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir -p "$repo/data" "$HOME/Library/Logs"
 
-agent() { # label log program args...
+agent() { # label log program args...   (PERIOD=seconds: run on a timer, not kept alive)
   label=$1 logf=$2; shift 2
+  if [ -n "${PERIOD:-}" ]; then
+    run="<key>StartInterval</key><integer>$PERIOD</integer>"
+  else
+    run="<key>KeepAlive</key><true/>"
+  fi
   plist="$HOME/Library/LaunchAgents/$label.plist"
   args=""
   for a in "$@"; do args="$args    <string>$a</string>
@@ -20,7 +26,7 @@ agent() { # label log program args...
   <key>ProgramArguments</key><array>
 $args  </array>
   <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
+  $run
   <key>StandardOutPath</key><string>$HOME/Library/Logs/$logf</string>
   <key>StandardErrorPath</key><string>$HOME/Library/Logs/$logf</string>
 </dict></plist>
@@ -34,3 +40,4 @@ agent dev.lg-home.ratings lg-home-ratings.log \
   /usr/bin/python3 -I "$repo/server/ratings_server.py" --db "$repo/data/ratings.db"
 agent dev.lg-home.guard lg-home-guard.log \
   "$HOME/.local/share/uv/tools/alga/bin/python" -I "$repo/tools/guard.py"
+PERIOD=86400 agent dev.lg-home.devmode lg-home-devmode.log /bin/sh "$repo/tools/devmode-renew"

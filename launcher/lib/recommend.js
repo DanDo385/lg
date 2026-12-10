@@ -5,8 +5,10 @@
   "use strict";
   var Home = window.Home;
 
-  // How much a score pulls a title's genres (and its "more like this") toward you.
-  var PULL = { 1: -2, 2: -1, 3: 0.25, 4: 1, 5: 2 };
+  // How much a score (1-10) pulls a title's genres (and its "more like this") toward you.
+  // 6 is a shrug, 7 and up pull, 5 and down push away.
+  var PULL = { 1: -2, 2: -1.6, 3: -1.2, 4: -0.8, 5: -0.3, 6: 0.25, 7: 0.7, 8: 1.2, 9: 1.6, 10: 2 };
+  var LIKED = 7;         // this score and up seeds "more like this"
   var OPENED = 0.3;      // opened from the launcher but never scored
   var MAX_SEEDS = 8;     // favourites whose "more like this" lists are used
   var WEIGHTS = { similar: 1.5, genre: 1.0, quality: 0.4 };
@@ -23,7 +25,7 @@
     return out;
   }
 
-  // ratings: [{key, type, id, title, genres, stars, ratedAt}], history: titles you opened.
+  // ratings: [{key, type, id, title, genres, score, ratedAt}], history: titles you opened.
   function profile(ratings, history) {
     var genres = {};
     var seen = {};
@@ -31,9 +33,9 @@
     function add(t, w) { genresOf(t).forEach(function (g) { genres[g] = (genres[g] || 0) + w; }); }
     ratings.forEach(function (r) {
       seen[r.key] = true;
-      var w = PULL[r.stars] || 0;
+      var w = PULL[r.score] || 0;
       add(r, w);
-      if (r.stars >= 4) seeds.push({ key: r.key, type: r.type, id: r.id, title: r.title, weight: w, at: r.ratedAt || 0 });
+      if (r.score >= LIKED) seeds.push({ key: r.key, type: r.type, id: r.id, title: r.title, weight: w, at: r.ratedAt || 0 });
     });
     (history || []).forEach(function (h) {
       if (seen[h.key]) return;
@@ -96,5 +98,5 @@
     return out;
   }
 
-  Home.recommend = { profile: profile, signature: signature, rank: rank, genresOf: genresOf, PULL: PULL, MAX_SEEDS: MAX_SEEDS };
+  Home.recommend = { profile: profile, signature: signature, rank: rank, genresOf: genresOf, PULL: PULL, LIKED: LIKED, MAX_SEEDS: MAX_SEEDS };
 })();

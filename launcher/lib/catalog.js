@@ -178,7 +178,7 @@
   function recommended(app) {
     var ratings = Home.ratings.all();
     var prof = R.profile(ratings, history());
-    if (!live) return Promise.resolve(R.rank(Home.samples.slice(2, 12), prof, {}).slice(0, 8));
+    if (!live) return Promise.resolve(R.rank(Home.samples.slice(2, 12), prof, {}));
     if (!prof.signals) {
       // Nothing scored or opened yet: the service's best rated titles.
       return servicePool(app).then(function (pool) { return R.rank(pool, prof, {}).slice(0, 20); });
@@ -208,6 +208,28 @@
           return R.rank(candidates.concat(extra.filter(Boolean)), prof, similar).slice(0, 20);
         });
       });
+    });
+  }
+
+  // ---------- top picks across every service ----------
+  // Each service's recommendations, merged and ranked together. The scores come
+  // from the same ranking, so they compare across services. A title on several
+  // services is listed once, on the service where it ranked highest.
+  function topPicks(limit) {
+    var apps = (window.HOME_APPS || []).filter(function (a) { return a.providers; });
+    return Promise.all(apps.map(function (app) {
+      return recommended(app).then(function (list) {
+        return list.map(function (t) { return { title: t, app: app }; });
+      }, function () { return []; });
+    })).then(function (lists) {
+      var best = {};
+      [].concat.apply([], lists).forEach(function (p) {
+        var cur = best[p.title.key];
+        if (!cur || p.title.score > cur.title.score) best[p.title.key] = p;
+      });
+      return Object.keys(best).map(function (k) { return best[k]; }).sort(function (a, b) {
+        return b.title.score - a.title.score || (b.title.stars || 0) - (a.title.stars || 0);
+      }).slice(0, limit || 30);
     });
   }
 
@@ -279,6 +301,7 @@
         empty: "Shows and movies you open from here will show up in this row." },
       { id: "recommended", name: "We think you'd like", load: recommended },
     ],
+    topPicks: topPicks,
     trailer: trailer,
     scores: scores,
     remember: remember,

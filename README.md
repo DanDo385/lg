@@ -12,9 +12,13 @@ What the TV shows when it turns on. Both are real captures from the TV.
 
 ![LG's stock home screen](docs/screens/before.jpg)
 
-**After:** the clock, your six apps, and Settings.
+**After:** the clock, your six apps and Settings on the left, and your top picks across every service on the right.
 
 ![The custom home screen](docs/screens/after.jpg)
+
+**Resting on a pick:** after two seconds the left side becomes a preview with the trailer, every score and the description. The list on the right keeps scrolling, and you can score from here.
+
+![A top pick's preview on the home screen](docs/screens/after-preview.jpg)
 
 **Browsing an app:** select an app to see what's on it. The highlighted title plays its trailer. The panel on the right switches between scores and a full description.
 
@@ -22,13 +26,14 @@ What the TV shows when it turns on. Both are real captures from the TV.
 
 ## What it does
 
-- **Six apps, nothing else.** Netflix, YouTube, Prime Video, HBO Max, Paramount+ and Apple TV. There are no ads, banners or sponsored rows. Change the list in `launcher/apps.js`, and the matching app ids in `YOURS` in `tools/guard.py`.
+- **Six apps and your top picks.** Netflix, YouTube, Prime Video, HBO Max, Paramount+ and Apple TV. There are no ads, banners or sponsored rows. The apps take the left 65% of the screen with 230px tiles. Change the list in `launcher/apps.js`, and the matching app ids in `YOURS` in `tools/guard.py`.
+- **Top picks for you.** The right 35% of the home screen lists the strongest recommendations across all your services, each with the service it's on. Scroll it with Up and Down. Rest on a title for two seconds and the left side plays its trailer and shows the Rotten Tomatoes, IMDb, Metacritic and TMDB scores with the description below them. OK opens it in its app, and holding OK scores it. A title you score leaves the list.
 - **A browse screen for every app except YouTube.** Each one has three rows:
   - **New and trending:** recent titles on that service, from TMDB.
   - **Continue watching:** titles you opened from the launcher on that service. It's empty until you open something, and Down skips it while it's empty.
   - **We think you'd like:** recommendations built from your own scores (see [Recommendations](#recommendations)).
-- **Trailers and scores on hover.** The highlighted title plays its trailer. The panel shows the Rotten Tomatoes critic and audience scores, IMDb, Metacritic and TMDB, all as stars out of 5. Press Up to switch the panel to the full description.
-- **Your own scores.** Hold OK on any title to give it 1 to 5 stars. After you watch something for 10 minutes or more, the launcher asks "How was it?" when you come back. Scores are saved to a SQLite database on your computer.
+- **Trailers and scores on hover.** The highlighted title plays its trailer. The panel shows the Rotten Tomatoes critic and audience scores, IMDb, Metacritic and TMDB, the last shown as stars out of 5. Press Up to switch the panel to the full description.
+- **Your own scores.** Hold OK on any title to score it from 1 to 10 (whole numbers; the number keys work too, with 0 for 10). After you watch something for 10 minutes or more, the launcher asks "How was it?" when you come back. Scores are saved to a SQLite database on your computer.
 - **Home stays home.** A small watcher on your computer sends the TV back to this launcher whenever LG's home or an app that isn't yours comes up. That includes the Home button and the shortcut buttons on the remote.
 - **Ads and tracking off.** `tools/debloat` turns off LG's home promotions, screensaver ads, ad cookies, content recommendations and Live Plus.
 
@@ -76,7 +81,7 @@ The TV works without your computer: the launcher, browse screens and trailers fr
 2. Turn on **Dev Mode Status** and **Key Server**. The TV restarts.
 3. Note the TV's IP address and the passphrase shown in the Developer Mode app.
 
-Developer Mode turns itself off after 50 hours unless you renew it. Open the Developer Mode app and select **Extend** (or renew it from the LG Developer site). If it lapses, the launcher is removed and you install it again with step 5.
+A Developer Mode session lasts 1000 hours (about 41 days). If it lapses, the launcher is removed and you install it again with step 5. The `dev.lg-home.devmode` job from step 6 renews it every day, so this shouldn't happen. To renew or check it by hand, run `tools/devmode-renew` or `tools/devmode-renew --check`. The script reads the session token from the TV and sends it only to LG's renewal service; it never prints or stores it.
 
 ### 2. Install the LG CLI and register the TV
 
@@ -130,12 +135,13 @@ ares-launch --device tv local.home.launcher
 tools/launchd/install
 ```
 
-This installs two launchd agents that start at login and restart if they stop:
+This installs three launchd agents. The first two start at login and restart if they stop. The third runs once a day:
 
 | Agent | What it does | Log |
 |---|---|---|
 | `dev.lg-home.ratings` | Saves your scores in `data/ratings.db` and serves trailers | `~/Library/Logs/lg-home-ratings.log` |
 | `dev.lg-home.guard` | Keeps the launcher in front | `~/Library/Logs/lg-home-guard.log` |
+| `dev.lg-home.devmode` | Renews Developer Mode (`tools/devmode-renew`) | `~/Library/Logs/lg-home-devmode.log` |
 
 The first time, macOS may ask whether Python can accept incoming connections. Allow it so the TV can reach the ratings service.
 
@@ -145,11 +151,11 @@ To check it all works, press Home on the remote. Within about a second the TV sh
 
 | Button | On the home screen | On a browse screen |
 |---|---|---|
-| Left and Right | Move between apps | Move along a row |
-| Up and Down | Move between the apps and Settings | Move between rows. Up from the top row reaches the Scores and About tabs |
-| OK | Open the app's browse screen (YouTube opens directly) | Open the title in its app |
-| Hold OK | | Score the title, 1 to 5 stars |
-| Back | | Return to the home screen |
+| Left and Right | Move between apps. Right from the end of a row goes to your top picks, Left comes back | Move along a row |
+| Up and Down | Move between the apps and Settings, or scroll your top picks | Move between rows. Up from the top row reaches the Scores and About tabs |
+| OK | Open the app's browse screen (YouTube opens directly), or open a pick in its app | Open the title in its app |
+| Hold OK | Score the highlighted pick, 1 to 10 | Score the title, 1 to 10 |
+| Back | Close a pick's preview | Return to the home screen |
 | Home | Comes back to this launcher | Comes back to this launcher |
 
 Power, Source (inputs), Settings and volume keep working as usual. The guard leaves Settings, inputs and system screens alone.
@@ -158,12 +164,12 @@ Power, Source (inputs), Settings and volume keep working as usual. The guard lea
 
 "We think you'd like" learns from your scores (`launcher/lib/recommend.js`):
 
-1. **Your taste.** Each score moves the title's genres up or down. 5 stars pulls hardest, 4 pulls, 3 barely counts, and 1 or 2 pushes away. Movie and series genres are mapped onto each other, so loving a sci-fi film also lifts sci-fi series.
-2. **More like your favorites.** For each title you gave 4 or 5 stars (up to 8), the launcher fetches TMDB's list of titles that people who liked it also liked. A title suggested by several of your favorites ranks higher.
+1. **Your taste.** Each score moves the title's genres up or down. 10 pulls hardest, 7 to 9 pull, 6 barely counts, and 5 or less pushes away. Movie and series genres are mapped onto each other, so loving a sci-fi film also lifts sci-fi series.
+2. **More like your favorites.** For each title you scored 7 or higher (up to 8), the launcher fetches TMDB's list of titles that people who liked it also liked. A title suggested by several of your favorites ranks higher.
 3. **Only what's on that service.** Strong picks from outside the service's usual lists are checked against TMDB's "where to watch" data before they appear.
 4. **The ranking** mixes those signals with each title's overall rating, and leaves out anything you've scored or opened.
 
-The top of the right-hand panel says why a title is there, for example "Because you liked Interstellar". The row is rebuilt whenever your scores change.
+The top of the right-hand panel says why a title is there, for example "Because you liked Interstellar". The row is rebuilt whenever your scores change. The home screen's top picks merge every service's recommendations into one list; a title on several services keeps its best showing.
 
 ## Development
 
@@ -188,8 +194,9 @@ The UI smoke test drives the launcher in headless Chrome (through `puppeteer-cor
 
 - **Remote buttons can't be fully disabled.** Without root, an app can't stop the Home button or the app shortcut buttons from doing something. The guard sends the TV straight back instead, so you may see LG's home for a moment.
 - **The guard needs your computer.** If the computer is asleep or off, Home goes to LG's home until it comes back.
-- **Developer Mode lasts 50 hours** unless extended (see step 1).
-- **YouTube's controls and captions** can show over trailers.
+- **Developer Mode needs renewing.** A session lasts 1000 hours, and the daily job renews it while your computer is on (see step 1).
+- **Some trailers can't be embedded.** When a video's owner blocks playback outside YouTube, the preview shows the title's artwork instead. YouTube's title bar and logo are cropped off, and captions are switched off.
+- **Old scores were reset.** The first version used 1 to 5 stars; moving to 1 to 10 cleared them.
 - **Scores come from MDBList.** Titles it doesn't know show "No score". The free plan allows 1,000 requests a day, and results are cached.
 
 ## Credits and notices

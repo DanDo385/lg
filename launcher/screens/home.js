@@ -1,20 +1,42 @@
-// The home screen: clock, app tiles, utility row.
+// The home screen. The left three quarters hold the clock, the app tiles and
+// Settings. The right quarter lists the top picks across every service. Resting
+// on a pick for a couple of seconds turns the left side into that pick's
+// trailer, scores and description, while the list stays usable.
 (function () {
   "use strict";
   var Home = window.Home;
   var el = Home.el;
-  var COLUMNS = 6;
+  var COLUMNS = 3;
   var FOCUS_KEY = "home.focus";
+  var PICKS = 30;             // how many picks the list holds
+  var PREVIEW_DELAY = 2000;   // ms on a pick before its preview takes over the left side
+  var TRAILER_DELAY = 900;    // ms before the trailer starts once the preview is open
+  var KEEP_ABOVE = 2;         // picks kept visible above the focused one while scrolling
 
   var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July",
     "August", "September", "October", "November", "December"];
 
   function HomeScreen(router) {
+    var self = this;
     this.router = router;
     this.node = document.getElementById("home");
+    this.main = document.getElementById("home-main");
+    this.preview = document.getElementById("home-preview");
     this.nameNode = document.getElementById("focused-name");
-    var self = this;
+    this.picksNode = document.getElementById("picks");
+    this.picksList = document.getElementById("picks-list");
+    this.picksNote = document.getElementById("picks-note");
+    this.picksHint = document.getElementById("picks-hint");
+    this.zone = "apps";       // "apps" (tiles and Settings) or "picks" (the list)
+    this.picks = [];          // [{ title, app, node }]
+    this.pick = 0;            // focused pick
+    this.picksSig = "";
+    this.picksToken = 0;
+    this.previewing = false;
+    this.previewTimer = null;
+    this.detail = new Home.Detail(this.preview, { short: true });
+    this.detail.onView = function () { self.setHints(); };
     this.focus = new Home.Focus({
       sameColumnVertically: true,
       onChange: function (item, row, col) {
@@ -26,6 +48,8 @@
     this.tick();
     var saved = Home.store.get(FOCUS_KEY);
     if (!saved || !this.focus.focus(saved.row, saved.col)) this.focus.focus(0, 0);
+    this.setHints();
+    this.loadPicks();
   }
 
   HomeScreen.prototype.render = function () {
@@ -61,11 +85,169 @@
     // Magic Remote pointer: hovering focuses, clicking opens.
     rows.forEach(function (row, r) {
       row.forEach(function (item, c) {
-        item.node.addEventListener("mouseenter", function () { if (self.router.screen === self) self.focus.focus(r, c); });
-        item.node.addEventListener("click", function () { self.focus.focus(r, c); self.select(); });
+        item.node.addEventListener("mouseenter", function () {
+          if (self.router.screen !== self) return;
+          self.toApps();
+          self.focus.focus(r, c);
+        });
+        item.node.addEventListener("click", function () { self.toApps(); self.focus.focus(r, c); self.select(); });
       });
     });
   };
+
+  // ---------- top picks ----------
+
+  HomeScreen.prototype.loadPicks = function () {
+    var self = this;
+    var token = ++this.picksToken;
+    Home.catalog.topPicks(PICKS).then(function (list) {
+      if (token === self.picksToken) self.setPicks(list);
+    }).catch(function () {
+      if (token !== self.picksToken || self.picks.length) return;
+      self.picksNote.textContent = "Couldn't load picks. They'll try again when you come back here.";
+      self.picksNote.hidden = false;
+    });
+  };
+
+  HomeScreen.prototype.setPicks = function (list) {
+    var self = this;
+    var sig = list.map(function (p) { return p.app.id + "/" + p.title.key; }).join(",");
+    if (sig === this.picksSig) return; // unchanged: leave the list (and your place in it) alone
+    this.picksSig = sig;
+    var before = this.picks[this.pick];
+    var keep = before ? before.title.key : null;
+
+    this.picksList.textContent = "";
+    this.picks = list.map(function (p, i) {
+      var li = el("li", "pick");
+      var art = el("div", "pick-art");
+      if (p.title.backdrop) {
+        var img = el("img");
+        img.src = p.title.backdrop;
+        img.alt = "";
+        img.loading = "lazy";
+        art.appendChild(img);
+      }
+      li.appendChild(art);
+      var text = el("div", "pick-text");
+      text.appendChild(el("p", "pick-title", p.title.title));
+      text.appendChild(el("p", "pick-service", p.app.name));
+      li.appendChild(text);
+      li.addEventListener("mouseenter", function () {
+        if (self.router.screen === self) self.toPicks(i);
+      });
+      li.addEventListener("click", function () { self.toPicks(i); self.watch(); });
+      self.picksList.appendChild(li);
+      return { title: p.title, app: p.app, node: li };
+    });
+
+    this.picksNote.textContent = "Nothing to suggest yet. Score a few shows and picks show up here.";
+    this.picksNote.hidden = this.picks.length > 0;
+    this.setHints();
+
+    // Stay on the same title if it's still listed, otherwise at the same place.
+    var at = Math.min(this.pick, Math.max(0, this.picks.length - 1));
+    if (keep) this.picks.forEach(function (p, i) { if (p.title.key === keep) at = i; });
+    this.pick = at;
+    if (this.zone !== "picks") return;
+    if (!this.picks.length) { this.toApps(); return; }
+    this.focusPick(at, true);
+  };
+
+  // Focus a pick. The preview opens once you've rested on one for PREVIEW_DELAY;
+  // while it's open, it follows the focus.
+  HomeScreen.prototype.focusPick = function (i, rebuilt) {
+    var self = this;
+    if (!this.picks.length) return false;
+    i = Math.max(0, Math.min(this.picks.length - 1, i));
+    var moved = i !== this.pick || rebuilt;
+    var old = this.picks[this.pick];
+    if (old && old.node) old.node.classList.remove("is-focused");
+    this.pick = i;
+    var p = this.picks[i];
+    p.node.classList.add("is-focused");
+    this.scrollPicks();
+
+    if (this.previewing) {
+      if (moved && this.detail.title !== p.title) this.detail.show(p.title, this.pickLabel(p), TRAILER_DELAY);
+      return true;
+    }
+    clearTimeout(this.previewTimer);
+    this.previewTimer = setTimeout(function () { self.openPreview(); }, PREVIEW_DELAY);
+    return true;
+  };
+
+  HomeScreen.prototype.scrollPicks = function () {
+    var p = this.picks[this.pick];
+    if (!p) return;
+    var windowHeight = this.picksList.parentNode.clientHeight;
+    var step = p.node.offsetHeight + 10; // row height + gap, as in style.css
+    var max = Math.max(0, this.picksList.scrollHeight - windowHeight);
+    var y = Math.max(0, Math.min(max, p.node.offsetTop - KEEP_ABOVE * step));
+    this.picksList.style.transform = "translateY(" + -y + "px)";
+  };
+
+  HomeScreen.prototype.pickLabel = function (p) {
+    var why = p.title.reason;
+    return why ? p.app.name + ", " + why.charAt(0).toLowerCase() + why.slice(1) : p.app.name;
+  };
+
+  HomeScreen.prototype.openPreview = function () {
+    var p = this.picks[this.pick];
+    if (!p || this.zone !== "picks" || this.router.screen !== this) return;
+    this.previewing = true;
+    this.main.hidden = true;
+    this.preview.hidden = false;
+    this.detail.show(p.title, this.pickLabel(p), 0); // you've already waited
+    this.setHints();
+  };
+
+  HomeScreen.prototype.closePreview = function () {
+    clearTimeout(this.previewTimer);
+    if (!this.previewing) return;
+    this.previewing = false;
+    this.detail.stop();
+    this.detail.title = null;
+    this.preview.hidden = true;
+    this.main.hidden = false;
+    this.setHints();
+  };
+
+  // ---------- moving between the two sides ----------
+
+  HomeScreen.prototype.toPicks = function (i) {
+    if (!this.picks.length) return false;
+    if (this.zone !== "picks") {
+      this.zone = "picks";
+      if (this.focus.active) this.focus.active.node.classList.remove("is-focused");
+      this.picksNode.classList.add("is-active");
+    }
+    this.focusPick(i == null ? this.pick : i, i == null);
+    this.setHints();
+    return true;
+  };
+
+  HomeScreen.prototype.toApps = function () {
+    this.closePreview();
+    if (this.zone === "apps") return;
+    this.zone = "apps";
+    var p = this.picks[this.pick];
+    if (p) p.node.classList.remove("is-focused");
+    this.picksNode.classList.remove("is-active");
+    if (this.focus.active) this.focus.active.node.classList.add("is-focused");
+    this.setHints();
+  };
+
+  HomeScreen.prototype.setHints = function () {
+    if (this.zone === "apps") {
+      this.picksHint.textContent = this.picks.length ? "Right to browse your picks" : "";
+      return;
+    }
+    this.picksHint.textContent = "Left for your apps";
+    this.detail.setHint("OK to watch, hold OK to score");
+  };
+
+  // ---------- actions ----------
 
   HomeScreen.prototype.select = function () {
     var item = this.focus.current();
@@ -75,10 +257,55 @@
     else this.router.openApp(app);
   };
 
+  HomeScreen.prototype.watch = function () {
+    var p = this.picks[this.pick];
+    if (!p) return;
+    this.closePreview();
+    Home.catalog.remember(p.title, p.app);
+    this.router.watch(p.app, p.title);
+  };
+
+  // Hold OK on a pick: score it without opening it. Scored titles leave the list.
+  HomeScreen.prototype.score = function () {
+    var self = this;
+    var p = this.picks[this.pick];
+    if (!p) return;
+    clearTimeout(this.previewTimer);
+    this.detail.clearStage(); // quiet while the sheet is up
+    this.router.askScore({
+      title: p.title,
+      appId: p.app.id,
+      appName: p.app.name,
+      source: "browsing",
+      onDone: function (entry) {
+        if (self.router.screen !== self) return;
+        if (self.previewing && self.detail.title === p.title) {
+          self.detail.showYours();
+          if (!entry) self.detail.show(p.title, self.pickLabel(p), TRAILER_DELAY); // cancelled: carry on
+        } else if (self.zone === "picks") {
+          self.focusPick(self.pick, true);
+        }
+        if (entry) self.loadPicks(); // recommendations change with every score
+      },
+    });
+  };
+
   HomeScreen.prototype.key = function (k) {
+    if (this.zone === "picks") {
+      switch (k) {
+        case "up": this.focusPick(this.pick - 1); break;
+        case "down": this.focusPick(this.pick + 1); break;
+        case "left": this.toApps(); break;
+        case "right": break;
+        case "ok": this.watch(); break;
+        case "hold": this.score(); break;
+        case "back": if (this.previewing) this.closePreview(); else this.toApps(); break;
+      }
+      return;
+    }
     switch (k) {
       case "left": this.focus.horizontal(-1); break;
-      case "right": this.focus.horizontal(1); break;
+      case "right": if (!this.focus.horizontal(1)) this.toPicks(); break;
       case "up": this.focus.vertical(-1); break;
       case "down": this.focus.vertical(1); break;
       case "ok": this.select(); break;
@@ -86,8 +313,18 @@
     }
   };
 
-  HomeScreen.prototype.show = function () { this.node.hidden = false; };
-  HomeScreen.prototype.hide = function () { this.node.hidden = true; };
+  HomeScreen.prototype.show = function () {
+    this.node.hidden = false;
+    this.loadPicks(); // your scores may have changed while you were away
+  };
+
+  HomeScreen.prototype.hide = function () {
+    this.closePreview();
+    this.node.hidden = true;
+  };
+
+  // Leaving the app (another app opened, TV off): silence the preview.
+  HomeScreen.prototype.pause = function () { this.closePreview(); };
 
   HomeScreen.prototype.tick = function () {
     var self = this;
