@@ -41,7 +41,7 @@
       : options.source === "after-watching"
         ? "You opened it on " + options.appName + ". Press Back to skip."
         : "Only score what you've seen. Press Back to cancel.";
-    this.pick(existing ? existing.score : START);
+    this.pick(options.start || (existing ? existing.score : START));
     this.node.hidden = false;
     this.open = true;
   };

@@ -100,12 +100,13 @@ try {
   await press("ArrowRight", 3);
   check("Right past the last tile in a row enters the picks", await page.$eval("#picks-list .pick", (n) => n.classList.contains("is-focused")));
   check("the app tile loses its highlight", (await page.$$(".tile.is-focused")).length === 0);
+  check("the picks say how to score", (await text("#picks-hint")) === "Hold OK to score, Left for your apps");
   await sleep(700);
   check("no preview before a couple of seconds", !(await visible("#home-preview")) && (await visible("#home-main")));
   await sleep(1800);
   check("resting on a pick opens its preview on the left", (await visible("#home-preview")) && !(await visible("#home-main")));
   check("preview names the pick", (await text("#home-preview .facts-title")) === picks[0][0]);
-  check("preview says which service it's on", (await text("#home-preview .facts-service")).startsWith(picks[0][1]));
+  check("preview says which service it's on", (await text("#home-preview .facts-service")).startsWith(picks[0][1]), JSON.stringify([await text("#home-preview .facts-service"), picks[0]]));
   await sleep(400);
   const pScores = await Promise.all(["rtCritic", "rtAudience", "imdb", "metacritic"].map((k) => text(`#home-preview [data-score="${k}"]`)));
   check("preview lists RT critics, RT audience, IMDb, Metacritic", pScores.every((v) => v && v !== "…"), pScores.join(" | "));
@@ -131,13 +132,44 @@ try {
   await shot("1d-score");
   await press("Enter");
   await sleep(300);
-  check("saving confirms the score", (await text("#status")) === `Saved: 9/10 for ${scored}`);
   check("the score is kept as 9 of 10", (await page.evaluate((t) => window.Home.ratings.all().find((r) => r.title === t).score, scored)) === 9);
-  await page.waitForFunction((t) => ![...document.querySelectorAll(".pick-title")].some((n) => n.textContent === t), {}, scored);
-  check("a scored title leaves the picks and the preview moves to the next", (await text("#home-preview .facts-title")) !== scored &&
-    (await visible("#home-preview")));
+  check("saving says the picks update next time", (await text("#status")) === `Saved 9/10 for ${scored}. Your picks update next time.`);
+  check("the status sits at the top of the left side", await page.$eval("#status", (n) => {
+    const r = n.getBoundingClientRect(); return r.top < 200 && r.right <= 1248; }));
+  check("the list stays put, the pick shows your score", (await text("#picks-list .pick.is-focused .pick-title")) === scored &&
+    (await text("#picks-list .pick.is-focused .pick-score")) === "9/10");
+  check("the preview shows your score", (await text('#home-preview [data-score="yours"]')) === "9/10");
+  await shot("1d2-scored");
+  await press("ArrowDown");
+  // A number key on a pick opens the sheet already set to that score.
+  const second = await text("#home-preview .facts-title");
+  await press("3");
+  check("a number key on a pick opens the sheet at that score", (await text("#rate-question")) === `Score ${second}` &&
+    (await text("#rate-label")).startsWith("3/10"));
+  await press("Escape");
+  await sleep(200);
+  check("Back cancels without saving", !(await page.evaluate((t) => window.Home.ratings.all().some((r) => r.title === t), second)));
+  // Titles that come in after a score are tagged "New".
+  const change = await page.evaluate(() => {
+    const h = window.Home.router.screen;
+    const cur = h.picks.map((p) => ({ title: p.title, app: p.app }));
+    const fresh = { title: Object.assign({}, cur[0].title, { key: "movie:424242", title: "A fresh pick" }), app: cur[0].app };
+    const r = h.setPicks([fresh].concat(cur.slice(1)), true);
+    return { added: r.added.map((t) => t.title), tags: document.querySelectorAll("#picks-list .pick-new").length };
+  });
+  check("new suggestions get a New tag", change.added.join() === "A fresh pick" && change.tags === 1, JSON.stringify(change));
+  await shot("1e-new-pick");
+  await page.evaluate(() => window.Home.router.screen.loadPicks());
   await press("ArrowLeft");
-  check("Left goes back to the apps and closes the preview", (await visible("#home-main")) && !(await visible("#home-preview")) &&
+  // Coming back to the home screen recalculates the picks with the new score.
+  await press("ArrowLeft", 2);
+  await press("Enter");
+  await page.waitForFunction(() => !document.getElementById("browse").hidden);
+  await press("Escape");
+  await page.waitForFunction((t) => ![...document.querySelectorAll(".pick-title")].some((n) => n.textContent === t), {}, scored);
+  check("next time home opens, the picks are recalculated and the scored title is gone", (await page.$$("#picks-list .pick-score")).length === 0);
+  await press("ArrowRight", 2);
+  check("back on the apps with the preview closed", (await visible("#home-main")) && !(await visible("#home-preview")) &&
     (await text("#focused-name")) === "Prime Video");
   await press("ArrowLeft", 2);
 

@@ -500,6 +500,13 @@ ul { list-style: none; }
 
 .status { z-index: 11; }
 
+/* On the home screen, the top of the left side: clear of the preview's text and the picks. */
+#home:not([hidden]) ~ .status {
+  left: 624px;
+  top: 48px;
+  bottom: auto;
+}
+
 /* ---------- home: top picks (right 35%) ---------- */
 
 .picks {
@@ -592,6 +599,22 @@ ul { list-style: none; }
 
 .pick.is-focused .pick-title { color: var(--text); }
 .pick.is-focused .pick-service { color: var(--subtle); }
+
+/* Your score on a pick you just scored, and titles that came in after scoring. */
+.pick-score,
+.pick-new {
+  display: inline-block;
+  margin-right: 12px;
+  padding: 1px 12px 2px;
+  border-radius: 999px;
+  background: #f6c177;
+  color: var(--base);
+  font-size: 21px;
+  font-weight: 600;
+  vertical-align: 2px;
+}
+
+.pick-new { background: var(--iris); }
 
 .picks-hint {
   margin-top: 16px;

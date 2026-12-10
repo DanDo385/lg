@@ -10,6 +10,7 @@
   var FOCUS_KEY = "home.focus";
   var PICKS = 30;             // how many picks the list holds
   var PREVIEW_DELAY = 2000;   // ms on a pick before its preview takes over the left side
+  var NEW_FOR = 15000;   // ms the "New" tag stays on picks that came in after a score
   var TRAILER_DELAY = 900;    // ms before the trailer starts once the preview is open
   var KEEP_ABOVE = 2;         // picks kept visible above the focused one while scrolling
 
@@ -97,25 +98,32 @@
 
   // ---------- top picks ----------
 
-  HomeScreen.prototype.loadPicks = function () {
+  // Resolves to what changed: { added: titles new to the list, reordered: bool },
+  // or null when a newer load took over.
+  // markNew: tag titles that weren't listed before (after you score something).
+  HomeScreen.prototype.loadPicks = function (markNew) {
     var self = this;
     var token = ++this.picksToken;
-    Home.catalog.topPicks(PICKS).then(function (list) {
-      if (token === self.picksToken) self.setPicks(list);
+    return Home.catalog.topPicks(PICKS).then(function (list) {
+      return token === self.picksToken ? self.setPicks(list, markNew) : null;
     }).catch(function () {
-      if (token !== self.picksToken || self.picks.length) return;
+      if (token !== self.picksToken || self.picks.length) return null;
       self.picksNote.textContent = "Couldn't load picks. They'll try again when you come back here.";
       self.picksNote.hidden = false;
     });
   };
 
-  HomeScreen.prototype.setPicks = function (list) {
+  HomeScreen.prototype.setPicks = function (list, markNew) {
     var self = this;
     var sig = list.map(function (p) { return p.app.id + "/" + p.title.key; }).join(",");
-    if (sig === this.picksSig) return; // unchanged: leave the list (and your place in it) alone
+    if (sig === this.picksSig) return { added: [], reordered: false }; // unchanged: leave it (and your place) alone
+    var oldOrder = this.picks.map(function (p) { return p.title.key; });
+    var hadList = this.picksSig != null;
     this.picksSig = sig;
     var before = this.picks[this.pick];
     var keep = before ? before.title.key : null;
+    var added = [];
+    clearTimeout(this.newTimer);
 
     this.picksList.textContent = "";
     this.picks = list.map(function (p, i) {
@@ -131,7 +139,15 @@
       li.appendChild(art);
       var text = el("div", "pick-text");
       text.appendChild(el("p", "pick-title", p.title.title));
-      text.appendChild(el("p", "pick-service", p.app.name));
+      var service = el("p", "pick-service", p.app.name);
+      if (hadList && oldOrder.indexOf(p.title.key) < 0) {
+        added.push(p.title);
+        if (markNew) {
+          li.classList.add("is-new");
+          service.insertBefore(el("span", "pick-new", "New"), service.firstChild);
+        }
+      }
+      text.appendChild(service);
       li.appendChild(text);
       li.addEventListener("mouseenter", function () {
         if (self.router.screen === self) self.toPicks(i);
@@ -145,13 +161,23 @@
     this.picksNote.hidden = this.picks.length > 0;
     this.setHints();
 
+    // "New" tags fade after a while; the list itself stays.
+    if (added.length) this.newTimer = setTimeout(function () {
+      Array.prototype.forEach.call(self.picksList.querySelectorAll(".pick-new"), function (n) { n.remove(); });
+      Array.prototype.forEach.call(self.picksList.querySelectorAll(".is-new"), function (n) { n.classList.remove("is-new"); });
+    }, NEW_FOR);
+    var kept = this.picks.map(function (p) { return p.title.key; }).filter(function (k) { return oldOrder.indexOf(k) >= 0; });
+    var reordered = kept.join() !== oldOrder.filter(function (k) { return kept.indexOf(k) >= 0; }).join();
+    var result = { added: added, reordered: reordered };
+
     // Stay on the same title if it's still listed, otherwise at the same place.
     var at = Math.min(this.pick, Math.max(0, this.picks.length - 1));
     if (keep) this.picks.forEach(function (p, i) { if (p.title.key === keep) at = i; });
     this.pick = at;
-    if (this.zone !== "picks") return;
-    if (!this.picks.length) { this.toApps(); return; }
+    if (this.zone !== "picks") return result;
+    if (!this.picks.length) { this.toApps(); return result; }
     this.focusPick(at, true);
+    return result;
   };
 
   // Focus a pick. The preview opens once you've rested on one for PREVIEW_DELAY;
@@ -243,7 +269,7 @@
       this.picksHint.textContent = this.picks.length ? "Right to browse your picks" : "";
       return;
     }
-    this.picksHint.textContent = "Left for your apps";
+    this.picksHint.textContent = "Hold OK to score, Left for your apps";
     this.detail.setHint("OK to watch, hold OK to score");
   };
 
@@ -265,8 +291,10 @@
     this.router.watch(p.app, p.title);
   };
 
-  // Hold OK on a pick: score it without opening it. Scored titles leave the list.
-  HomeScreen.prototype.score = function () {
+  // Hold OK (or press a number) on a pick: score it without opening it. The list
+  // stays put (the title just shows your score); the picks are recalculated with
+  // it the next time the home screen opens, when new suggestions are tagged "New".
+  HomeScreen.prototype.score = function (start) {
     var self = this;
     var p = this.picks[this.pick];
     if (!p) return;
@@ -277,6 +305,8 @@
       appId: p.app.id,
       appName: p.app.name,
       source: "browsing",
+      start: start,
+      quietSave: true,
       onDone: function (entry) {
         if (self.router.screen !== self) return;
         if (self.previewing && self.detail.title === p.title) {
@@ -285,12 +315,21 @@
         } else if (self.zone === "picks") {
           self.focusPick(self.pick, true);
         }
-        if (entry) self.loadPicks(); // recommendations change with every score
+        if (entry) self.scored(p, entry);
       },
     });
   };
 
-  HomeScreen.prototype.key = function (k) {
+  HomeScreen.prototype.scored = function (p, entry) {
+    this.picksDirty = true;
+    var service = p.node.querySelector(".pick-service");
+    var chip = service.querySelector(".pick-score") || service.insertBefore(el("span", "pick-score"), service.firstChild);
+    chip.textContent = entry.score + "/10";
+    p.node.classList.add("is-scored");
+    this.router.status("Saved " + entry.score + "/10 for " + entry.title + ". Your picks update next time.", 3500);
+  };
+
+  HomeScreen.prototype.key = function (k, value) {
     if (this.zone === "picks") {
       switch (k) {
         case "up": this.focusPick(this.pick - 1); break;
@@ -299,6 +338,7 @@
         case "right": break;
         case "ok": this.watch(); break;
         case "hold": this.score(); break;
+        case "number": this.score(value); break;
         case "back": if (this.previewing) this.closePreview(); else this.toApps(); break;
       }
       return;
@@ -315,7 +355,16 @@
 
   HomeScreen.prototype.show = function () {
     this.node.hidden = false;
-    this.loadPicks(); // your scores may have changed while you were away
+    this.refreshPicks();
+  };
+
+  // Recalculate with any new scores (on coming back to the home screen, or to the
+  // launcher from an app). Titles that come in are tagged "New" if you scored
+  // something here; otherwise it's a routine refresh.
+  HomeScreen.prototype.refreshPicks = function () {
+    var markNew = this.picksDirty;
+    this.picksDirty = false;
+    return this.loadPicks(markNew);
   };
 
   HomeScreen.prototype.hide = function () {

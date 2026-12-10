@@ -20,6 +20,8 @@
 
     goHome: function () { this.show(home); },
 
+    status: function (text, hideAfter) { showStatus(text, hideAfter); },
+
     openBrowse: function (app) {
       browse.open(app);
       this.show(browse);
@@ -44,7 +46,7 @@
     askScore: function (options) {
       var done = options.onDone;
       options.onDone = function (entry) {
-        if (entry) showStatus("Saved: " + entry.score + "/10 for " + entry.title, 2500);
+        if (entry && !options.quietSave) showStatus("Saved: " + entry.score + "/10 for " + entry.title, 2500);
         if (done) done(entry);
       };
       sheet.show(options);
@@ -85,6 +87,7 @@
   function dispatch(k, keyCode) {
     if (sheet.open) sheet.key(k, keyCode);
     else if (router.screen && k) router.screen.key(k);
+    else if (router.screen && keyCode >= 48 && keyCode <= 57) router.screen.key("number", keyCode - 48 || 10);
   }
 
   // OK acts on release: a short press is "ok", a hold is "hold". Other keys act on press.
@@ -114,13 +117,17 @@
   });
 
   // webOS relaunches a running app instead of reloading it.
-  document.addEventListener("webOSRelaunch", function () { hideStatus(); checkWatched(); Home.ratings.sync(); });
+  document.addEventListener("webOSRelaunch", function () {
+    hideStatus(); checkWatched(); Home.ratings.sync();
+    if (router.screen === home && !sheet.open) home.refreshPicks();
+  });
   // Leaving the app (another app opened, TV off): silence the trailer.
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) { browse.clearStage(); home.pause(); return; }
     checkWatched();
     Home.ratings.sync();
     if (router.screen === browse && !sheet.open) browse.focus.refresh(); // bring the trailer back
+    if (router.screen === home && !sheet.open) home.refreshPicks(); // picks with your latest scores
   });
 
   checkWatched(); // the app may have been closed while you watched
