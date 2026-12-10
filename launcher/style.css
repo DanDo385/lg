@@ -220,6 +220,9 @@ ul { list-style: none; }
 .facts-service {
   font-size: 28px;
   color: var(--subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .facts > * { flex-shrink: 0; }

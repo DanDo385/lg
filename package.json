@@ -4,7 +4,7 @@
   "description": "Ad-free home screen for an LG webOS TV",
   "type": "module",
   "scripts": {
-    "test": "python3 -I -m unittest discover -s tests && node tests/ui-smoke.mjs"
+    "test": "python3 -I -m unittest discover -s tests && node --test tests/recommend.test.mjs && node tests/ui-smoke.mjs"
   },
   "devDependencies": {
     "puppeteer-core": "^26.1.0"

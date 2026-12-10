@@ -185,6 +185,8 @@
 
   BrowseScreen.prototype.setFacts = function (t) {
     var n = this.n;
+    // Recommendations say why they're here ("Because you liked ..."); others name the service.
+    n.service.textContent = (t && t.reason) || (this.app ? this.app.name : "");
     n.title.textContent = t ? t.title : "";
     n.meta.textContent = t ? [t.year, t.type === "tv" ? "Series" : "Movie"].filter(Boolean).join(", ") : "";
     n.overview.textContent = t ? t.overview : "";

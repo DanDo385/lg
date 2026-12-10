@@ -104,44 +104,110 @@
     return Promise.resolve(history().filter(function (h) { return h.appId === app.id; }));
   }
 
-  // Titles on this service in the genres you watch and score highest, best rated
-  // first, minus anything you've opened or scored. With nothing to go on yet it
-  // falls back to the service's best rated titles.
-  function recommended(app) {
-    if (!live) return Promise.resolve(Home.samples.slice(4, 12));
-    var seen = {};
-    var counts = { movie: {}, tv: {} };
-    function weigh(t, w) {
-      (t.genres || []).forEach(function (g) { counts[t.type][g] = (counts[t.type][g] || 0) + w; });
-    }
-    // Opening a title counts a little; your scores count more, and low scores count against.
-    history().forEach(function (h) { seen[h.key] = true; weigh(h, 1); });
-    Home.ratings.all().forEach(function (r) {
-      seen[r.key] = true;
-      weigh(r, r.stars >= 4 ? 3 : r.stars === 3 ? 1 : -2);
-    });
-    function top(type) {
-      return Object.keys(counts[type])
-        .filter(function (g) { return counts[type][g] > 0; })
-        .sort(function (a, b) { return counts[type][b] - counts[type][a]; })
-        .slice(0, 3);
-    }
-    var movieGenres = top("movie");
-    var tvGenres = top("tv");
-    var cacheKey = "home.rec." + app.id + "." + movieGenres.join(",") + "." + tvGenres.join(",");
-    return cached(cacheKey, 6 * HOUR, function () {
-      var base = { sort_by: "vote_average.desc", "vote_count.gte": 400 };
-      function withGenres(gs) {
-        var p = {}; Object.keys(base).forEach(function (k) { p[k] = base[k]; });
-        if (gs.length) p.with_genres = gs.join("|");
-        return p;
+  // ---------- "We think you'd like" ----------
+  // lib/recommend.js ranks; this gathers what it ranks: a pool of titles on the
+  // service, TMDB's "people who liked X also liked" lists for the titles you
+  // scored 4 or 5, and an availability check for strong picks outside the pool.
+
+  var R = Home.recommend;
+  var TV_GENRE_FOR = { 28: 10759, 12: 10759, 878: 10765, 14: 10765, 10752: 10768 };
+
+  function settle(promise) { return promise.catch(function () { return []; }); }
+
+  function servicePool(app) {
+    return cached("home.pool." + app.id, 12 * HOUR, function () {
+      var popular = { sort_by: "popularity.desc", "vote_count.gte": 100 };
+      var best = { sort_by: "vote_average.desc" };
+      function p(base, extra) {
+        var o = {}; [base, extra].forEach(function (x) { Object.keys(x).forEach(function (k) { o[k] = x[k]; }); });
+        return o;
       }
       return Promise.all([
-        discover("movie", app.providers, withGenres(movieGenres)),
-        discover("tv", app.providers, withGenres(tvGenres)),
-      ]).then(function (both) { return interleave(both[0], both[1], 30); });
-    }).then(function (list) {
-      return list.filter(function (t) { return !seen[t.key]; }).slice(0, 20);
+        settle(discover("movie", app.providers, popular)),
+        settle(discover("movie", app.providers, p(popular, { page: 2 }))),
+        settle(discover("movie", app.providers, p(best, { "vote_count.gte": 1000 }))),
+        settle(discover("tv", app.providers, popular)),
+        settle(discover("tv", app.providers, p(popular, { page: 2 }))),
+        settle(discover("tv", app.providers, p(best, { "vote_count.gte": 300 }))),
+      ]).then(function (lists) { return [].concat.apply([], lists); });
+    });
+  }
+
+  // The service's best titles in the genres you score highest.
+  function genrePool(app, prof) {
+    var top = Object.keys(prof.genres)
+      .filter(function (g) { return prof.genres[g] > 0.3; })
+      .sort(function (a, b) { return prof.genres[b] - prof.genres[a]; })
+      .slice(0, 3);
+    if (!top.length) return Promise.resolve([]);
+    var tv = top.map(function (g) { return TV_GENRE_FOR[g] || g; });
+    return cached("home.gpool." + app.id + "." + top.join(","), 12 * HOUR, function () {
+      var base = { sort_by: "vote_average.desc", "vote_count.gte": 200 };
+      return Promise.all([
+        settle(discover("movie", app.providers, { sort_by: base.sort_by, "vote_count.gte": 200, with_genres: top.join("|") })),
+        settle(discover("tv", app.providers, { sort_by: base.sort_by, "vote_count.gte": 200, with_genres: tv.join("|") })),
+      ]).then(function (lists) { return lists[0].concat(lists[1]); });
+    });
+  }
+
+  // TMDB's "people who liked this also liked", best first.
+  function similarTo(seed) {
+    return cached("home.similar." + seed.key, 7 * DAY, function () {
+      function page(n) {
+        return tmdb("/" + seed.type + "/" + seed.id + "/recommendations", { language: "en-US", page: n })
+          .then(function (d) { return d.results; }, function () { return []; });
+      }
+      return Promise.all([page(1), page(2)]).then(function (pages) {
+        return pages[0].concat(pages[1]).filter(function (r) { return r.backdrop_path; })
+          .map(function (r) { return toTitle(r, r.media_type === "tv" || r.media_type === "movie" ? r.media_type : seed.type); });
+      });
+    });
+  }
+
+  function onService(title, app) {
+    return cached("home.avail." + title.key, 7 * DAY, function () {
+      return tmdb("/" + title.type + "/" + title.id + "/watch/providers").then(function (d) {
+        var us = (d.results && d.results.US && d.results.US.flatrate) || [];
+        return { ids: us.map(function (x) { return x.provider_id; }) };
+      });
+    }).then(function (a) {
+      return app.providers.some(function (p) { return a.ids.indexOf(p) >= 0; });
+    });
+  }
+
+  function recommended(app) {
+    var ratings = Home.ratings.all();
+    var prof = R.profile(ratings, history());
+    if (!live) return Promise.resolve(R.rank(Home.samples.slice(2, 12), prof, {}).slice(0, 8));
+    if (!prof.signals) {
+      // Nothing scored or opened yet: the service's best rated titles.
+      return servicePool(app).then(function (pool) { return R.rank(pool, prof, {}).slice(0, 20); });
+    }
+    return cached("home.rec." + app.id + "." + R.signature(ratings, history()), 6 * HOUR, function () {
+      return Promise.all([
+        servicePool(app),
+        genrePool(app, prof),
+        Promise.all(prof.seeds.map(function (s) { return settle(similarTo(s)); })),
+      ]).then(function (res) {
+        var candidates = res[0].concat(res[1]);
+        var inPool = {};
+        candidates.forEach(function (t) { inPool[t.key] = true; });
+        var similar = {};
+        var outside = {};
+        prof.seeds.forEach(function (s, i) {
+          similar[s.key] = res[2][i].map(function (t) { return t.key; });
+          res[2][i].forEach(function (t) { if (!inPool[t.key]) outside[t.key] = t; });
+        });
+        // The strongest "more like this" picks the pool missed, if this service has them.
+        var strong = R.rank(Object.keys(outside).map(function (k) { return outside[k]; }), prof, similar)
+          .filter(function (t) { return t.reason.indexOf("Because") === 0; })
+          .slice(0, 24);
+        return Promise.all(strong.map(function (t) {
+          return onService(t, app).then(function (ok) { return ok ? t : null; }, function () { return null; });
+        })).then(function (extra) {
+          return R.rank(candidates.concat(extra.filter(Boolean)), prof, similar).slice(0, 20);
+        });
+      });
     });
   }
 
