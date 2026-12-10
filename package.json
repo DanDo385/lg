@@ -1,5 +1,6 @@
 {
   "name": "lg-home",
+  "license": "MIT",
   "private": true,
   "description": "Ad-free home screen for an LG webOS TV",
   "type": "module",

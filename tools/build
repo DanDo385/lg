@@ -1,6 +1,6 @@
 #!/bin/sh
-# Build the TV app: write launcher/config.js (API keys from 1Password, the
-# ratings service address and token), then package dist/*.ipk with ares-package.
+# Build the TV app: write launcher/config.js (API keys from TMDB_API_KEY and
+# MDBLIST_API_KEY or 1Password, plus the ratings service address and token), then package dist/*.ipk with ares-package.
 #   tools/build            package for the TV
 #   tools/build --config   only write config.js (for a desktop preview)
 set -eu
@@ -14,11 +14,13 @@ if [ ! -s "$token_file" ]; then
   (umask 077; openssl rand -hex 24 > "$token_file")
 fi
 
-ip=$(ipconfig getifaddr en0 || true)
-[ -n "$ip" ] || { echo "build: no LAN address on en0; is Wi-Fi up?" >&2; exit 1; }
+# This computer's address on the home network (the TV reaches the ratings service there).
+ip=${LG_HOME_HOST:-$(ipconfig getifaddr en0 || ipconfig getifaddr en1 || true)}
+[ -n "$ip" ] || { echo "build: no LAN address found; set LG_HOME_HOST=<this computer's IP>" >&2; exit 1; }
 
-tmdb=$(op read "op://Dev/TMDB API Key/credential")
-mdblist=$(op read "op://Dev/MDB List API Key/credential")
+# API keys: from the environment, or else from 1Password (the author's setup).
+tmdb=${TMDB_API_KEY:-$(op read "op://Dev/TMDB API Key/credential")}
+mdblist=${MDBLIST_API_KEY:-$(op read "op://Dev/MDB List API Key/credential")}
 
 (umask 077
 python3 -I - "$repo/launcher/config.js" "$tmdb" "$mdblist" "http://$ip:$port" "$(cat "$token_file")" <<'PY'
