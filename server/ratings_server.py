@@ -28,8 +28,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 TRAILER_KEY = re.compile(r"[A-Za-z0-9_-]{6,20}")
-# The trailer player. YouTube's IFrame API lets it drop captions and loop without
-# a playlist (a playlist adds previous/next buttons). The player is taller than
+# The trailer player: a plain YouTube embed driven by postMessage. It turns captions
+# off and tells the launcher when the video ends or can't play; the launcher decides
+# whether to replay it or move on to the next title. The player is taller than
 # the window: YouTube letterboxes the video into the middle, so its title bar,
 # logo and "More videos" fall in the bars, which are cut off.
 TRAILER_PAGE = """<!DOCTYPE html>
@@ -47,11 +48,20 @@ var player = document.getElementById("player");
 function send(func, args) {
   player.contentWindow.postMessage(JSON.stringify({event: "command", func: func, args: args || []}), "*");
 }
-// YouTube posts its events back once we're listening; an error means it won't play
-// here (usually embedding blocked), so tell the launcher to show the backdrop.
+// YouTube posts its events back once we're listening. Tell the launcher when the
+// video won't play here (usually embedding blocked: it shows the backdrop) and when
+// it has finished (it moves on, or asks for a replay with "lg-home:trailer-replay").
+var ended = false;
+function tell(what) { if (window.parent !== window) window.parent.postMessage("lg-home:trailer-" + what, "*"); }
 window.addEventListener("message", function (e) {
+  if (e.data === "lg-home:trailer-replay") { ended = false; send("seekTo", [0, true]); send("playVideo"); return; }
   var d; try { d = JSON.parse(e.data); } catch (x) { return; }
-  if (d && d.event === "onError" && window.parent !== window) window.parent.postMessage("lg-home:trailer-unavailable", "*");
+  if (!d) return;
+  if (d.event === "onError") { tell("unavailable"); return; }
+  var state = d.event === "onStateChange" ? d.info
+    : d.event === "infoDelivery" && d.info && "playerState" in d.info ? d.info.playerState : null;
+  if (state === 1) ended = false;                          // playing
+  if (state === 0 && !ended) { ended = true; tell("ended"); } // finished
 });
 player.addEventListener("load", function () {
   player.contentWindow.postMessage(JSON.stringify({event: "listening", id: 1}), "*");
@@ -224,7 +234,7 @@ def make_handler(conn: sqlite3.Connection, token: str):
                 return self._send(400, {"error": "v must be a YouTube video id"})
             body = TRAILER_PAGE.replace("{src}", "https://www.youtube-nocookie.com/embed/" + key
                                  + "?autoplay=1&controls=0&rel=0&playsinline=1&iv_load_policy=3"
-                                 "&cc_load_policy=0&disablekb=1&fs=0&enablejsapi=1&loop=1&playlist=" + key).encode()
+                                 "&cc_load_policy=0&disablekb=1&fs=0&enablejsapi=1").encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))

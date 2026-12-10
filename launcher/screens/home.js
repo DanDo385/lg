@@ -11,6 +11,8 @@
   var PICKS = 30;             // how many picks the list holds
   var PREVIEW_DELAY = 2000;   // ms on a pick before its preview takes over the left side
   var NEW_FOR = 15000;   // ms the "New" tag stays on picks that came in after a score
+  var END_WAIT = 3000;   // ms on the backdrop after a pick's trailer ends, before moving on
+  var FADE_MS = 600;     // the preview's fade out (and in), as in style.css
   var TRAILER_DELAY = 900;    // ms before the trailer starts once the preview is open
   var KEEP_ABOVE = 2;         // picks kept visible above the focused one while scrolling
 
@@ -38,6 +40,7 @@
     this.previewTimer = null;
     this.detail = new Home.Detail(this.preview, { short: true });
     this.detail.onView = function () { self.setHints(); };
+    this.detail.onEnded = function () { self.trailerEnded(); };
     this.focus = new Home.Focus({
       sameColumnVertically: true,
       onChange: function (item, row, col) {
@@ -228,8 +231,34 @@
     this.setHints();
   };
 
+  // A pick's trailer finished: wait END_WAIT on the backdrop, fade the preview out,
+  // move down to the next pick (back to the top after the last) and fade in to play
+  // its trailer. Any key cancels this.
+  HomeScreen.prototype.trailerEnded = function () {
+    var self = this;
+    if (!this.previewing || this.zone !== "picks" || this.router.screen !== this || this.picks.length < 2) return;
+    var token = this.detail.token;
+    this.detail.fadeTrailer();
+    this.cancelAdvance();
+    this.advanceTimer = setTimeout(function () {
+      if (token !== self.detail.token || !self.previewing) return;
+      self.preview.classList.add("is-fading");
+      self.advanceTimer = setTimeout(function () {
+        if (token !== self.detail.token || !self.previewing) { self.preview.classList.remove("is-fading"); return; }
+        self.focusPick((self.pick + 1) % self.picks.length);
+        self.preview.classList.remove("is-fading");
+      }, FADE_MS);
+    }, END_WAIT);
+  };
+
+  HomeScreen.prototype.cancelAdvance = function () {
+    clearTimeout(this.advanceTimer);
+    this.preview.classList.remove("is-fading");
+  };
+
   HomeScreen.prototype.closePreview = function () {
     clearTimeout(this.previewTimer);
+    this.cancelAdvance();
     if (!this.previewing) return;
     this.previewing = false;
     this.detail.stop();
@@ -330,6 +359,7 @@
   };
 
   HomeScreen.prototype.key = function (k, value) {
+    this.cancelAdvance(); // you're driving: no moving on by itself
     if (this.zone === "picks") {
       switch (k) {
         case "up": this.focusPick(this.pick - 1); break;

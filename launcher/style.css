@@ -214,6 +214,13 @@ ul { list-style: none; }
 
 .stage-trailer iframe.is-ready { opacity: 1; }
 
+/* finished: back to the backdrop, straight away */
+.stage-trailer iframe.is-ending { opacity: 0; transition: opacity 600ms ease-out; }
+
+/* the home preview fades out and back in when it moves on to the next pick */
+.home-preview { transition: opacity 600ms ease-out; }
+.home-preview.is-fading { opacity: 0; }
+
 .facts {
   display: flex;
   flex-direction: column;

@@ -117,6 +117,28 @@ try {
     const o = n.querySelector(".facts-overview").getBoundingClientRect(), h = n.querySelector(".facts-hint").getBoundingClientRect();
     return o.bottom <= h.top && h.bottom <= 1080; }));
   await shot("1b-preview");
+  // When a pick's trailer ends: 3 s on the backdrop, fade out, next pick, fade in.
+  const ending = await text("#home-preview .facts-title");
+  await page.evaluate(() => {
+    const stage = document.querySelector("#home-preview .stage-trailer");
+    stage.textContent = "";
+    const f = document.createElement("iframe");
+    f.srcdoc = '<script>parent.postMessage("lg-home:trailer-ended", "*")</' + 'script>';
+    stage.appendChild(f);
+  });
+  await sleep(500);
+  check("a finished trailer fades to the backdrop", await page.$eval("#home-preview .stage-trailer iframe", (n) => n.classList.contains("is-ending")));
+  await sleep(2000);
+  check("it waits about 3 seconds before moving on", (await text("#home-preview .facts-title")) === ending &&
+    !(await page.$eval("#home-preview", (n) => n.classList.contains("is-fading"))));
+  await sleep(800);
+  check("then the preview fades out", await page.$eval("#home-preview", (n) => n.classList.contains("is-fading")));
+  await sleep(1000);
+  check("and moves on to the next pick, fading back in", (await text("#home-preview .facts-title")) === picks[1][0] &&
+    (await page.$eval("#picks-list .pick:nth-child(2)", (n) => n.classList.contains("is-focused"))) &&
+    !(await page.$eval("#home-preview", (n) => n.classList.contains("is-fading"))));
+  await press("ArrowUp");
+  check("Up goes back to the first pick", (await text("#home-preview .facts-title")) === picks[0][0]);
   await press("ArrowDown");
   check("Down scrolls the picks and the preview follows", (await text("#home-preview .facts-title")) === picks[1][0] &&
     (await page.$eval("#picks-list .pick:nth-child(2)", (n) => n.classList.contains("is-focused"))));

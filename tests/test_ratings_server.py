@@ -164,6 +164,8 @@ class RatingsServerTest(unittest.TestCase):
             self.assertTrue(r.headers["Content-Type"].startswith("text/html"))
         self.assertIn('embed/qbkEtYz9acA?', page)
         self.assertIn('send("unloadModule", ["captions"])', page)  # no captions over the trailer
+        self.assertIn('tell("ended")', page)                      # the launcher hears when it ends
+        self.assertNotIn("loop=1", page)                          # it decides whether to replay
         self.assertIn("height:128%", page)                # YouTube's title bar and logo cropped off
 
     def test_trailer_page_rejects_anything_but_a_video_id(self):

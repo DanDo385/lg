@@ -16,7 +16,7 @@ What the TV shows when it turns on. Both are real captures from the TV.
 
 ![The custom home screen](docs/screens/after.jpg)
 
-**Resting on a pick:** after two seconds the left side becomes a preview with the trailer, every score and the description. The list on the right keeps scrolling, and you can score from here.
+**Resting on a pick:** after two seconds the left side becomes a preview with the trailer, every score and the description. When the trailer ends, the preview rests on the artwork for three seconds, fades out, and moves down to the next pick and its trailer (after the last pick it starts again from the top). Any button stops it moving on. The list on the right keeps scrolling, and you can score from here.
 
 ![A top pick's preview on the home screen](docs/screens/after-preview.jpg)
 
@@ -32,7 +32,7 @@ What the TV shows when it turns on. Both are real captures from the TV.
   - **New and trending:** recent titles on that service, from TMDB.
   - **Continue watching:** titles you opened from the launcher on that service. It's empty until you open something, and Down skips it while it's empty.
   - **We think you'd like:** recommendations built from your own scores (see [Recommendations](#recommendations)).
-- **Trailers and scores on hover.** The highlighted title plays its trailer. The panel shows the Rotten Tomatoes critic and audience scores, IMDb, Metacritic and TMDB, the last shown as stars out of 5. Press Up to switch the panel to the full description.
+- **Trailers and scores on hover.** The highlighted title plays its trailer on a loop. The panel shows the Rotten Tomatoes critic and audience scores, IMDb, Metacritic and TMDB, the last shown as stars out of 5. Press Up to switch the panel to the full description.
 - **Your own scores.** Hold OK on any title to score it from 1 to 10 in half points (7, 7.5, 8 and so on). Left and Right move half a point; the number keys jump to whole scores, with 0 for 10. After you watch something for 10 minutes or more, the launcher asks "How was it?" when you come back. Scores are saved to a SQLite database on your computer.
 - **Home stays home.** A small watcher on your computer sends the TV back to this launcher whenever LG's home or an app that isn't yours comes up. That includes the Home button and the shortcut buttons on the remote.
 - **Ads and tracking off.** `tools/debloat` turns off LG's home promotions, screensaver ads, ad cookies, content recommendations and Live Plus.

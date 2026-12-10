@@ -8,6 +8,7 @@
 
   var SCORES_DELAY = 250;            // ms before fetching scores, so fast scrolling stays cheap
   var VIEW_KEY = "home.facts.view";  // "scores" or "about", shared by every panel
+  var instances = [];
 
   // container: element to fill. options.short: compact score labels for a narrow panel.
   function Detail(container, options) {
@@ -41,6 +42,7 @@
     }
     this.timers = {};
     this.token = 0;
+    instances.push(this);
     this.title = null;
     Array.prototype.forEach.call(this.n.tabs.children, function (tab) {
       tab.addEventListener("click", function () { self.setView(tab.dataset.view); });
@@ -155,6 +157,12 @@
     this.n.trailer.appendChild(frame);
   };
 
+  // The trailer finished: fade it out to the backdrop (hiding YouTube's end screen).
+  Detail.prototype.fadeTrailer = function () {
+    var frame = this.n.trailer.querySelector("iframe");
+    if (frame) frame.classList.add("is-ending");
+  };
+
   // Stop the trailer and clear the picture (the facts stay).
   Detail.prototype.clearStage = function () {
     clearTimeout(this.timers.trailer);
@@ -170,12 +178,19 @@
     this.clearStage();
   };
 
-  // The Mac's trailer page reports when YouTube won't play a video (embedding
-  // blocked by its owner): drop the frame so the backdrop shows, not an error.
+  // Messages from the Mac's trailer page:
+  //  unavailable: YouTube won't play it here (embedding blocked by its owner), so
+  //    drop the frame and show the backdrop instead of an error.
+  //  ended: the trailer finished. The panel's onEnded decides what's next (the home
+  //    screen moves to the next pick); without one, it plays again.
   window.addEventListener("message", function (e) {
-    if (e.data !== "lg-home:trailer-unavailable") return;
-    Array.prototype.forEach.call(document.querySelectorAll(".stage-trailer iframe"), function (f) {
-      if (f.contentWindow === e.source) f.parentNode.removeChild(f);
+    if (e.data !== "lg-home:trailer-unavailable" && e.data !== "lg-home:trailer-ended") return;
+    instances.forEach(function (d) {
+      var frame = d.n.trailer.querySelector("iframe");
+      if (!frame || frame.contentWindow !== e.source) return;
+      if (e.data === "lg-home:trailer-unavailable") { frame.parentNode.removeChild(frame); return; }
+      if (d.onEnded) d.onEnded();
+      else e.source.postMessage("lg-home:trailer-replay", "*");
     });
   });
 
