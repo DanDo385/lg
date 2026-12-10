@@ -1,0 +1,3 @@
+#!/bin/sh
+# Wrapper: run luna.py with alga's Python.
+exec "$HOME/.local/share/uv/tools/alga/bin/python" -I "$(dirname "$0")/luna.py" "$@"

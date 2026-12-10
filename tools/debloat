@@ -1,0 +1,27 @@
+#!/bin/sh
+# Turn off LG's ads, recommendations and tracking on the paired TV.
+# Safe to rerun (for example after a firmware update turns them back on).
+# Writes go through tools/luna because webOS refuses setSystemSettings over SSAP.
+# Only homePromotion and livePlus are readable over SSAP, so only those are verified.
+set -eu
+here=$(dirname "$0")
+
+"$here/luna" luna://com.webos.settingsservice/setSystemSettings '{"category":"general","settings":{
+  "homePromotion":"off","screenSaverAd":"off","adCookie":"off","lmt":"on",
+  "aiNudge":"off","sportsAlarm":"off","customizedAd":"off"}}' >/dev/null
+"$here/luna" luna://com.webos.settingsservice/setSystemSettings '{"category":"other","settings":{
+  "contentRecommendation":"off"}}' >/dev/null
+"$here/luna" luna://com.webos.settingsservice/setSystemSettings '{"category":"option","settings":{
+  "livePlus":"off","livePromotion":"off","promotionStreamer":"off","webOSPromotionVideo":"off",
+  "dbgLogUpload":false,"faultLogUpload":false}}' >/dev/null
+
+fail=0
+check() {
+  v=$("$here/ssap" ssap://settings/getSystemSettings "{\"category\":\"$1\",\"keys\":[\"$2\"]}" \
+      | sed -n "s/.*\"$2\": \"\([a-z]*\)\".*/\1/p")
+  echo "$1.$2 = $v"
+  [ "$v" = "$3" ] || fail=1
+}
+check general homePromotion off
+check option livePlus off
+[ "$fail" -eq 0 ] && echo "debloat: done" || { echo "debloat: verification failed" >&2; exit 1; }

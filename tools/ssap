@@ -1,0 +1,3 @@
+#!/bin/sh
+# Wrapper: run ssap.py with alga's Python (which has websocket-client and alga's pairing config).
+exec "$HOME/.local/share/uv/tools/alga/bin/python" -I "$(dirname "$0")/ssap.py" "$@"
