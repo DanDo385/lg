@@ -1,0 +1,26 @@
+#!/bin/sh
+# Install the ratings service as a launchd agent on this Mac (starts at login, restarts if it dies).
+set -eu
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+label=dev.lg-home.ratings
+plist="$HOME/Library/LaunchAgents/$label.plist"
+mkdir -p "$repo/data" "$HOME/Library/Logs"
+cat > "$plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$label</string>
+  <key>ProgramArguments</key><array>
+    <string>/usr/bin/python3</string><string>-I</string>
+    <string>$repo/server/ratings_server.py</string>
+    <string>--db</string><string>$repo/data/ratings.db</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>$HOME/Library/Logs/lg-home-ratings.log</string>
+  <key>StandardErrorPath</key><string>$HOME/Library/Logs/lg-home-ratings.log</string>
+</dict></plist>
+PLIST
+launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$plist"
+echo "installed $label"
