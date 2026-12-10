@@ -73,3 +73,12 @@ test("on the 1-10 scale, 7 and up seed 'more like this' and 5 and down push a ge
   assert.deepEqual(Array.from(prof.seeds, (s) => s.key), ["movie:1"]);
   assert.ok(prof.genres[ROMANCE] < 0 && prof.genres[COMEDY] > 0 && prof.genres[DRAMA] > prof.genres[COMEDY]);
 });
+
+test("half points pull halfway between their neighbours, and 7.5 seeds", () => {
+  assert.equal(R.pull(7.5), (R.PULL[7] + R.PULL[8]) / 2);
+  assert.equal(R.pull(8), R.PULL[8]);
+  const prof = R.profile([rated("movie:1", [DRAMA], 7.5), rated("movie:2", [COMEDY], 6.5)], []);
+  assert.deepEqual(Array.from(prof.seeds, (s) => s.key), ["movie:1"]);
+  assert.ok(prof.genres[DRAMA] > prof.genres[COMEDY]);
+});
+

@@ -95,6 +95,34 @@ class RatingsServerTest(unittest.TestCase):
         conn.close()
         self.assertEqual(tables, {"scores"})
 
+    def test_half_points(self):
+        for score in (7.5, 1.5, 9.5):
+            status, body, _ = self.call("POST", "/ratings", self.rating(score=score))
+            self.assertEqual(status, 200, body)
+        self.call("POST", "/ratings", self.rating(type="tv", score=8.0))
+        _, body, _ = self.call("GET", "/ratings")
+        self.assertEqual(sorted((r["key"], r["score"]) for r in body["ratings"]), [("movie:27205", 9.5), ("tv:27205", 8)])
+        self.assertIsInstance([r for r in body["ratings"] if r["key"] == "tv:27205"][0]["score"], int)  # 8, not 8.0
+
+    def test_whole_number_table_is_rebuilt_for_half_points(self):
+        old = Path(self.tmp.name) / "whole.db"
+        c = sqlite3.connect(old)
+        c.executescript(ratings_server.SCHEMA.replace("score      REAL NOT NULL CHECK (score BETWEEN 1 AND 10 AND score * 2 = CAST(score * 2 AS INTEGER))",
+                                                     "score      INTEGER NOT NULL CHECK (score BETWEEN 1 AND 10)"))
+        c.execute("INSERT INTO scores VALUES ('movie:1', 'movie', 1, 'Old', '2001', 'netflix', 8, 'browsing', '[]', 1)")
+        c.commit()
+        c.close()
+        conn = ratings_server.connect(old)
+        sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'scores'").fetchone()[0]
+        rows = conn.execute("SELECT key, score FROM scores").fetchall()
+        with self.assertRaises(sqlite3.IntegrityError):
+            conn.execute("INSERT INTO scores VALUES ('movie:2', 'movie', 2, 'Bad', '', '', 7.25, 'browsing', '[]', 1)")
+        conn.execute("INSERT INTO scores VALUES ('movie:3', 'movie', 3, 'Half', '', '', 7.5, 'browsing', '[]', 1)")
+        conn.close()
+        self.assertIn("score      REAL", sql)
+        self.assertEqual([tuple(r) for r in rows], [("movie:1", 8)])  # kept as it was
+        ratings_server.connect(old).close()  # a second start leaves it alone
+
     def test_newer_score_replaces_older_never_the_reverse(self):
         self.call("POST", "/ratings", self.rating(score=2, ratedAt=2000))
         self.call("POST", "/ratings", self.rating(score=9, ratedAt=3000))
@@ -109,7 +137,8 @@ class RatingsServerTest(unittest.TestCase):
         self.assertEqual(sorted(r["key"] for r in body["ratings"]), ["movie:27205", "tv:27205"])
 
     def test_rejects_bad_input(self):
-        for bad in (self.rating(score=0), self.rating(score=11), self.rating(score=3.5), self.rating(score=True),
+        for bad in (self.rating(score=0), self.rating(score=11), self.rating(score=3.25), self.rating(score=0.5),
+                    self.rating(score=10.5), self.rating(score="7"), self.rating(score=True),
                     self.rating(type="game"), self.rating(id="27205"), self.rating(id=-1),
                     self.rating(title=" "), self.rating(source="other"), self.rating(genres=["x"])):
             status, body, _ = self.call("POST", "/ratings", bad)

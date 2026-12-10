@@ -128,17 +128,19 @@ try {
   await holdOk();
   check("holding OK on a pick opens the score sheet", (await text("#rate-question")) === `Score ${scored}`);
   await press("9");
-  check("number keys pick a score", (await text("#rate-label")).startsWith("9/10"));
+  check("number keys pick a whole score", (await text("#rate-label")).startsWith("9/10"));
+  await press("ArrowLeft");
+  check("Left lowers it half a point", (await text("#rate-label")).startsWith("8.5/10"));
   await shot("1d-score");
   await press("Enter");
   await sleep(300);
-  check("the score is kept as 9 of 10", (await page.evaluate((t) => window.Home.ratings.all().find((r) => r.title === t).score, scored)) === 9);
-  check("saving says the picks update next time", (await text("#status")) === `Saved 9/10 for ${scored}. Your picks update next time.`);
+  check("the score is kept as 8.5 of 10", (await page.evaluate((t) => window.Home.ratings.all().find((r) => r.title === t).score, scored)) === 8.5);
+  check("saving says the picks update next time", (await text("#status")) === `Saved 8.5/10 for ${scored}. Your picks update next time.`);
   check("the status sits at the top of the left side", await page.$eval("#status", (n) => {
     const r = n.getBoundingClientRect(); return r.top < 200 && r.right <= 1248; }));
   check("the list stays put, the pick shows your score", (await text("#picks-list .pick.is-focused .pick-title")) === scored &&
-    (await text("#picks-list .pick.is-focused .pick-score")) === "9/10");
-  check("the preview shows your score", (await text('#home-preview [data-score="yours"]')) === "9/10");
+    (await text("#picks-list .pick.is-focused .pick-score")) === "8.5/10");
+  check("the preview shows your score", (await text('#home-preview [data-score="yours"]')) === "8.5/10");
   await shot("1d2-scored");
   await press("ArrowDown");
   // A number key on a pick opens the sheet already set to that score.
@@ -234,11 +236,17 @@ try {
   check("holding OK opens the score sheet", await visible("#rate"));
   check("sheet names the title", (await text("#rate-question")) === `Score ${before}`);
   await press("ArrowRight");
-  check("Right raises the score", (await text("#rate-label")).startsWith("7/10"));
+  check("Right raises the score by half a point", (await text("#rate-label")).startsWith("6.5/10"));
+  check("6.5 fills six boxes and half the seventh", await page.$$eval("#rate-scale .rate-step", (ns) =>
+    ns.filter((n) => n.classList.contains("is-on")).length === 6 && ns[6].classList.contains("is-half") && ns[6].classList.contains("is-picked")));
+  await press("ArrowRight");
+  check("Right again reaches 7", (await text("#rate-label")).startsWith("7/10: Good"));
+  await press("ArrowRight");
+  check("and then 7.5", (await text("#rate-label")).startsWith("7.5/10: Good"));
   await shot("3-score");
   await press("Enter");
   check("OK saves and closes the sheet", !(await visible("#rate")));
-  check("panel shows your score", (await text('#browse [data-score="yours"]')) === "7/10");
+  check("panel shows your half-point score", (await text('#browse [data-score="yours"]')) === "7.5/10");
   check("browse screen still there after scoring", await visible("#browse"));
 
   // ---- after watching ----

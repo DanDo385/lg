@@ -33,7 +33,7 @@ What the TV shows when it turns on. Both are real captures from the TV.
   - **Continue watching:** titles you opened from the launcher on that service. It's empty until you open something, and Down skips it while it's empty.
   - **We think you'd like:** recommendations built from your own scores (see [Recommendations](#recommendations)).
 - **Trailers and scores on hover.** The highlighted title plays its trailer. The panel shows the Rotten Tomatoes critic and audience scores, IMDb, Metacritic and TMDB, the last shown as stars out of 5. Press Up to switch the panel to the full description.
-- **Your own scores.** Hold OK on any title to score it from 1 to 10 (whole numbers; the number keys work too, with 0 for 10). After you watch something for 10 minutes or more, the launcher asks "How was it?" when you come back. Scores are saved to a SQLite database on your computer.
+- **Your own scores.** Hold OK on any title to score it from 1 to 10 in half points (7, 7.5, 8 and so on). Left and Right move half a point; the number keys jump to whole scores, with 0 for 10. After you watch something for 10 minutes or more, the launcher asks "How was it?" when you come back. Scores are saved to a SQLite database on your computer.
 - **Home stays home.** A small watcher on your computer sends the TV back to this launcher whenever LG's home or an app that isn't yours comes up. That includes the Home button and the shortcut buttons on the remote.
 - **Ads and tracking off.** `tools/debloat` turns off LG's home promotions, screensaver ads, ad cookies, content recommendations and Live Plus.
 
@@ -154,7 +154,7 @@ To check it all works, press Home on the remote. Within about a second the TV sh
 | Left and Right | Move between apps. Right from the end of a row goes to your top picks, Left comes back | Move along a row |
 | Up and Down | Move between the apps and Settings, or scroll your top picks | Move between rows. Up from the top row reaches the Scores and About tabs |
 | OK | Open the app's browse screen (YouTube opens directly), or open a pick in its app | Open the title in its app |
-| Hold OK | Score the highlighted pick, 1 to 10 | Score the title, 1 to 10 |
+| Hold OK | Score the highlighted pick, 1 to 10 in half points | Score the title, 1 to 10 in half points |
 | Back | Close a pick's preview | Return to the home screen |
 | Home | Comes back to this launcher | Comes back to this launcher |
 
@@ -164,7 +164,7 @@ Power, Source (inputs), Settings and volume keep working as usual. The guard lea
 
 "We think you'd like" learns from your scores (`launcher/lib/recommend.js`):
 
-1. **Your taste.** Each score moves the title's genres up or down. 10 pulls hardest, 7 to 9 pull, 6 barely counts, and 5 or less pushes away. Movie and series genres are mapped onto each other, so loving a sci-fi film also lifts sci-fi series.
+1. **Your taste.** Each score moves the title's genres up or down. 10 pulls hardest, 7 to 9 pull, 6 barely counts, and 5 or less pushes away. A half point (7.5) pulls halfway between its neighbours. Movie and series genres are mapped onto each other, so loving a sci-fi film also lifts sci-fi series.
 2. **More like your favorites.** For each title you scored 7 or higher (up to 8), the launcher fetches TMDB's list of titles that people who liked it also liked. A title suggested by several of your favorites ranks higher.
 3. **Only what's on that service.** Strong picks from outside the service's usual lists are checked against TMDB's "where to watch" data before they appear.
 4. **The ranking** mixes those signals with each title's overall rating, and leaves out anything you've scored or opened.

@@ -1,4 +1,4 @@
-// Your scores (whole numbers, 1-10). Saved on the TV first, then sent to the ratings
+// Your scores (1-10 in half points: 7, 7.5, 8 ...). Saved on the TV first, then sent to the ratings
 // service on the Mac (server/ratings_server.py, SQLite). Scores made while the
 // Mac is unreachable wait in an outbox and go out on the next sync.
 (function () {

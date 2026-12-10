@@ -8,6 +8,10 @@
   // How much a score (1-10) pulls a title's genres (and its "more like this") toward you.
   // 6 is a shrug, 7 and up pull, 5 and down push away.
   var PULL = { 1: -2, 2: -1.6, 3: -1.2, 4: -0.8, 5: -0.3, 6: 0.25, 7: 0.7, 8: 1.2, 9: 1.6, 10: 2 };
+  // Half points (7.5) pull halfway between their neighbours.
+  function pull(score) {
+    return ((PULL[Math.floor(score)] || 0) + (PULL[Math.ceil(score)] || 0)) / 2;
+  }
   var LIKED = 7;         // this score and up seeds "more like this"
   var OPENED = 0.3;      // opened from the launcher but never scored
   var MAX_SEEDS = 8;     // favourites whose "more like this" lists are used
@@ -33,7 +37,7 @@
     function add(t, w) { genresOf(t).forEach(function (g) { genres[g] = (genres[g] || 0) + w; }); }
     ratings.forEach(function (r) {
       seen[r.key] = true;
-      var w = PULL[r.score] || 0;
+      var w = pull(r.score);
       add(r, w);
       if (r.score >= LIKED) seeds.push({ key: r.key, type: r.type, id: r.id, title: r.title, weight: w, at: r.ratedAt || 0 });
     });
@@ -98,5 +102,5 @@
     return out;
   }
 
-  Home.recommend = { profile: profile, signature: signature, rank: rank, genresOf: genresOf, PULL: PULL, LIKED: LIKED, MAX_SEEDS: MAX_SEEDS };
+  Home.recommend = { profile: profile, signature: signature, rank: rank, genresOf: genresOf, PULL: PULL, pull: pull, LIKED: LIKED, MAX_SEEDS: MAX_SEEDS };
 })();

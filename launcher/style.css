@@ -481,6 +481,15 @@ ul { list-style: none; }
 
 .rate-step.is-on { background: #f6c177; color: var(--base); }
 
+/* the half point: the left half of the box filled */
+.rate-step.is-half {
+  background: linear-gradient(to right, #f6c177 50%, var(--overlay) 50%);
+  color: var(--text);
+  font-weight: 600;
+  /* a dark halo keeps the number readable across both halves */
+  text-shadow: 0 0 2px var(--base), 0 0 6px var(--base), 0 0 12px var(--base);
+}
+
 .rate-step.is-picked {
   transform: scale(1.12);
   box-shadow: 0 0 0 4px var(--surface), 0 0 0 8px var(--text);

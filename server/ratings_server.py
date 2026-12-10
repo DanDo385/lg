@@ -69,8 +69,10 @@ REPO = Path(__file__).resolve().parent.parent
 DEFAULT_DB = REPO / "data" / "ratings.db"
 DEFAULT_TOKEN_FILE = Path.home() / ".config" / "lg-home" / "token"
 
-# Scores are whole numbers from 1 to 10. The first version kept 1 to 5 stars in a
-# table named "ratings"; that table is dropped (scores were reset with the new scale).
+# Scores run from 1 to 10 in half points (7, 7.5, 8 ...). The first version kept 1 to 5
+# stars in a table named "ratings"; that table is dropped (scores were reset with the
+# new scale). Tables made before half points held whole numbers only and are rebuilt
+# with a REAL column (see migrate()); their scores carry over unchanged.
 SCHEMA = """
 DROP TABLE IF EXISTS ratings;
 CREATE TABLE IF NOT EXISTS scores (
@@ -80,7 +82,7 @@ CREATE TABLE IF NOT EXISTS scores (
   title      TEXT NOT NULL,
   year       TEXT,
   service    TEXT,                      -- webOS app id it was watched on
-  score      INTEGER NOT NULL CHECK (score BETWEEN 1 AND 10),
+  score      REAL NOT NULL CHECK (score BETWEEN 1 AND 10 AND score * 2 = CAST(score * 2 AS INTEGER)),
   source     TEXT NOT NULL CHECK (source IN ('after-watching', 'browsing')),
   genres     TEXT NOT NULL DEFAULT '[]',-- TMDB genre ids, JSON array
   rated_at   INTEGER NOT NULL           -- unix ms, from the TV
@@ -101,7 +103,21 @@ def connect(db_path: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(SCHEMA)
+    migrate(conn)
     return conn
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    """Rebuild a whole-number scores table (before half points) with the current schema."""
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'scores'").fetchone()[0]
+    if "score      REAL" in sql:
+        return
+    create = SCHEMA[SCHEMA.index("CREATE TABLE"):].replace("IF NOT EXISTS scores", "scores_new", 1)
+    with conn:
+        conn.execute(create)
+        conn.execute(f"INSERT INTO scores_new ({', '.join(FIELDS)}) SELECT {', '.join(FIELDS)} FROM scores")
+        conn.execute("DROP TABLE scores")
+        conn.execute("ALTER TABLE scores_new RENAME TO scores")
 
 
 def validate(body: object) -> dict:
@@ -117,8 +133,10 @@ def validate(body: object) -> dict:
     if not isinstance(title, str) or not title.strip():
         raise ValidationError("title is required")
     score = body.get("score")
-    if not isinstance(score, int) or isinstance(score, bool) or not 1 <= score <= 10:
-        raise ValidationError("score must be a whole number from 1 to 10")
+    if (not isinstance(score, (int, float)) or isinstance(score, bool)
+            or not 1 <= score <= 10 or not float(score * 2).is_integer()):
+        raise ValidationError("score must be from 1 to 10 in half points (7, 7.5, 8 ...)")
+    score = int(score) if float(score).is_integer() else float(score)
     source = body.get("source")
     if source not in ("after-watching", "browsing"):
         raise ValidationError("source must be 'after-watching' or 'browsing'")
@@ -162,7 +180,7 @@ def to_json(r: sqlite3.Row) -> dict:
         "title": r["title"],
         "year": r["year"],
         "appId": r["service"],
-        "score": r["score"],
+        "score": int(r["score"]) if float(r["score"]).is_integer() else r["score"],
         "source": r["source"],
         "genres": json.loads(r["genres"]),
         "ratedAt": r["rated_at"],

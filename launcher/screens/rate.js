@@ -1,5 +1,6 @@
-// The score sheet: "How was <title>?" with a 1-10 scale. Left/Right (or the
-// number keys, 0 for 10) picks, OK saves, Back closes without saving.
+// The score sheet: "How was <title>?" with a 1-10 scale in half points. Left/Right
+// move half a point (7.5 fills seven boxes and half the eighth), the number keys
+// pick whole scores (0 for 10), OK saves, Back closes without saving.
 (function () {
   "use strict";
   var Home = window.Home;
@@ -47,13 +48,15 @@
   };
 
   RateSheet.prototype.pick = function (value) {
-    this.value = Math.max(1, Math.min(MAX, value));
+    this.value = Math.max(1, Math.min(MAX, Math.round(value * 2) / 2));
     var v = this.value;
     this.steps.forEach(function (s, i) {
-      s.classList.toggle("is-on", i < v);
-      s.classList.toggle("is-picked", i === v - 1);
+      var n = i + 1;
+      s.classList.toggle("is-on", n <= v);
+      s.classList.toggle("is-half", n === v + 0.5);
+      s.classList.toggle("is-picked", n === Math.ceil(v));
     });
-    this.label.textContent = v + "/10: " + WORDS[v];
+    this.label.textContent = v + "/10: " + WORDS[Math.floor(v)];
   };
 
   RateSheet.prototype.close = function (entry) {
@@ -73,8 +76,8 @@
   RateSheet.prototype.key = function (k, keyCode) {
     if (keyCode >= 48 && keyCode <= 57) { this.pick(keyCode === 48 ? 10 : keyCode - 48); return; } // 1-9, 0 is 10
     switch (k) {
-      case "left": this.pick(this.value - 1); break;
-      case "right": this.pick(this.value + 1); break;
+      case "left": this.pick(this.value - 0.5); break;
+      case "right": this.pick(this.value + 0.5); break;
       case "ok": this.save(); break;
       case "back": this.close(null); break;
     }
