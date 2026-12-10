@@ -1,26 +1,36 @@
 #!/bin/sh
-# Install the ratings service as a launchd agent on this Mac (starts at login, restarts if it dies).
+# Install this Mac's background jobs as launchd agents (start at login, restart if they die):
+#   dev.lg-home.ratings  the ratings service (SQLite in data/ratings.db)
+#   dev.lg-home.guard    keeps the custom home screen in front on the TV
 set -eu
 repo=$(cd "$(dirname "$0")/../.." && pwd)
-label=dev.lg-home.ratings
-plist="$HOME/Library/LaunchAgents/$label.plist"
 mkdir -p "$repo/data" "$HOME/Library/Logs"
-cat > "$plist" <<PLIST
+
+agent() { # label log program args...
+  label=$1 logf=$2; shift 2
+  plist="$HOME/Library/LaunchAgents/$label.plist"
+  args=""
+  for a in "$@"; do args="$args    <string>$a</string>
+"; done
+  cat > "$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>$label</string>
   <key>ProgramArguments</key><array>
-    <string>/usr/bin/python3</string><string>-I</string>
-    <string>$repo/server/ratings_server.py</string>
-    <string>--db</string><string>$repo/data/ratings.db</string>
-  </array>
+$args  </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>$HOME/Library/Logs/lg-home-ratings.log</string>
-  <key>StandardErrorPath</key><string>$HOME/Library/Logs/lg-home-ratings.log</string>
+  <key>StandardOutPath</key><string>$HOME/Library/Logs/$logf</string>
+  <key>StandardErrorPath</key><string>$HOME/Library/Logs/$logf</string>
 </dict></plist>
 PLIST
-launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$plist"
-echo "installed $label"
+  launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+  launchctl bootstrap "gui/$(id -u)" "$plist"
+  echo "installed $label"
+}
+
+agent dev.lg-home.ratings lg-home-ratings.log \
+  /usr/bin/python3 -I "$repo/server/ratings_server.py" --db "$repo/data/ratings.db"
+agent dev.lg-home.guard lg-home-guard.log \
+  "$HOME/.local/share/uv/tools/alga/bin/python" -I "$repo/tools/guard.py"

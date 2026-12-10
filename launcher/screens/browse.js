@@ -191,8 +191,13 @@
     var frame = el("iframe");
     frame.tabIndex = -1;
     frame.setAttribute("allow", "autoplay; encrypted-media");
-    frame.src = "https://www.youtube-nocookie.com/embed/" + key +
-      "?autoplay=1&controls=0&rel=0&playsinline=1&iv_load_policy=3&cc_load_policy=0&disablekb=1&fs=0&loop=1&playlist=" + key;
+    // On the TV the app runs from file://, and YouTube refuses embeds without a web
+    // address (error 153). The Mac's service hosts a player page that has one.
+    var host = window.HOME_RATINGS && window.HOME_RATINGS.url;
+    frame.src = host
+      ? host + "/trailer?v=" + encodeURIComponent(key)
+      : "https://www.youtube-nocookie.com/embed/" + key +
+        "?autoplay=1&controls=0&rel=0&playsinline=1&iv_load_policy=3&cc_load_policy=0&disablekb=1&fs=0&loop=1&playlist=" + key;
     frame.addEventListener("load", function () { frame.classList.add("is-ready"); });
     this.n.trailer.appendChild(frame);
   };

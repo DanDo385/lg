@@ -20,11 +20,19 @@ import argparse
 import hmac
 import json
 import os
+import re
 import sqlite3
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlsplit
+
+TRAILER_KEY = re.compile(r"[A-Za-z0-9_-]{6,20}")
+TRAILER_PAGE = """<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Trailer</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style>
+</head><body><iframe src="{src}" allow="autoplay; encrypted-media" tabindex="-1"></iframe></body></html>
+"""
 
 REPO = Path(__file__).resolve().parent.parent
 DEFAULT_DB = REPO / "data" / "ratings.db"
@@ -156,9 +164,28 @@ def make_handler(conn: sqlite3.Connection, token: str):
         def do_OPTIONS(self):
             self._send(204, {})
 
+        def _trailer(self) -> None:
+            # A page with a real http address that embeds a YouTube trailer. The TV app
+            # loads from file://, which YouTube refuses (error 153), so it frames this.
+            key = (parse_qs(urlsplit(self.path).query).get("v") or [""])[0]
+            if not TRAILER_KEY.fullmatch(key):
+                return self._send(400, {"error": "v must be a YouTube video id"})
+            src = ("https://www.youtube-nocookie.com/embed/" + key + "?autoplay=1&controls=0&rel=0"
+                   "&playsinline=1&iv_load_policy=3&cc_load_policy=0&disablekb=1&fs=0&loop=1&playlist=" + key)
+            body = TRAILER_PAGE.replace("{src}", src).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+            self.end_headers()
+            self.wfile.write(body)
+
         def do_GET(self):
             if self.path == "/health":
                 return self._send(200, {"ok": True})
+            if self.path.startswith("/trailer?"):
+                return self._trailer()
             if self.path != "/ratings":
                 return self._send(404, {"error": "not found"})
             if not self._authorized():

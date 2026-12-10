@@ -164,7 +164,18 @@
     if (!live) return Promise.resolve(Home.sampleScores(title));
     return cached("home.scores." + title.key, DAY, function () {
       var kind = title.type === "tv" ? "show" : "movie";
-      return getJSON("https://api.mdblist.com/tmdb/" + kind + "/" + title.id + "?apikey=" + encodeURIComponent(keys.mdblist))
+      var url = "https://api.mdblist.com/tmdb/" + kind + "/" + title.id + "?apikey=" + encodeURIComponent(keys.mdblist);
+      function load(triesLeft) {
+        return fetch(url).then(function (r) {
+          if (r.status === 404) return {}; // MDBList doesn't know the title yet: no scores, not an error
+          if (!r.ok) throw new Error("MDBList answered " + r.status);
+          return r.json();
+        }).catch(function (err) {
+          if (!triesLeft) throw err;
+          return new Promise(function (ok) { setTimeout(ok, 1200); }).then(function () { return load(triesLeft - 1); });
+        });
+      }
+      return load(1)
         .then(function (d) {
           var by = {};
           (d.ratings || []).forEach(function (r) { by[r.source] = r.value; });

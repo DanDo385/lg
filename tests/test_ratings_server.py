@@ -10,6 +10,7 @@ import tempfile
 import threading
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import HTTPServer
 from pathlib import Path
@@ -114,6 +115,19 @@ class RatingsServerTest(unittest.TestCase):
         status, _, headers = self.call("OPTIONS", "/ratings", token=None)
         self.assertEqual(status, 204)
         self.assertIn("Authorization", headers.get("Access-Control-Allow-Headers", ""))
+
+    def test_trailer_page_embeds_youtube_without_a_token(self):
+        with urllib.request.urlopen(self.base + "/trailer?v=qbkEtYz9acA", timeout=5) as r:
+            page = r.read().decode()
+            self.assertEqual(r.status, 200)
+            self.assertTrue(r.headers["Content-Type"].startswith("text/html"))
+        self.assertIn('src="https://www.youtube-nocookie.com/embed/qbkEtYz9acA?autoplay=1', page)
+        self.assertIn('allow="autoplay', page)
+
+    def test_trailer_page_rejects_anything_but_a_video_id(self):
+        for bad in ("", "a\"><script>", "x" * 40):
+            status, _, _ = self.call("GET", "/trailer?v=" + urllib.parse.quote(bad), token=None)
+            self.assertEqual(status, 400, bad)
 
 
 if __name__ == "__main__":
