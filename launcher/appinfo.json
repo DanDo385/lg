@@ -1,0 +1,13 @@
+{
+  "id": "local.home.launcher",
+  "version": "1.0.0",
+  "vendor": "local",
+  "type": "web",
+  "main": "index.html",
+  "title": "Home",
+  "icon": "app-icon-80.png",
+  "largeIcon": "app-icon-130.png",
+  "bgColor": "#232136",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true
+}

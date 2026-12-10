@@ -1,0 +1,128 @@
+// Router: owns the screens, the remote's keys, the score sheet and the status line.
+(function () {
+  "use strict";
+  var Home = window.Home;
+
+  var KEYS = { 37: "left", 38: "up", 39: "right", 40: "down", 13: "ok", 461: "back", 8: "back", 27: "back" };
+  var HOLD_MS = 600;                       // holding OK this long means "score it"
+  var WATCH_KEY = "home.watching";         // the title opened last, for "How was it?"
+  Home.WATCHED_MIN_MS = 10 * 60 * 1000;    // back sooner than this: you didn't watch it yet
+  var statusTimer = null;
+
+  var router = {
+    screen: null,
+
+    show: function (screen) {
+      if (this.screen && this.screen !== screen) { this.screen.hide(); hideStatus(); }
+      this.screen = screen;
+      screen.show();
+    },
+
+    goHome: function () { this.show(home); },
+
+    openBrowse: function (app) {
+      browse.open(app);
+      this.show(browse);
+    },
+
+    openApp: function (app) {
+      browse.clearStage(); // stop any trailer audio before the app takes over
+      showStatus("Opening " + app.name);
+      Home.launchApp(app.id).then(hideStatus).catch(function (err) {
+        if (err && err.preview) showStatus("Preview: on the TV this opens " + app.name, 2400);
+        else showStatus(app.name + " didn't open. Check that it is still installed.", 5000);
+      });
+    },
+
+    // Open a title's service and remember it, so coming back asks how it was.
+    watch: function (app, title) {
+      Home.store.set(WATCH_KEY, { title: title, appId: app.id, appName: app.name, at: Date.now() });
+      this.openApp(app);
+    },
+
+    askScore: function (options) {
+      var done = options.onDone;
+      options.onDone = function (entry) {
+        if (entry) showStatus("Saved: " + entry.stars + (entry.stars === 1 ? " star for " : " stars for ") + entry.title, 2500);
+        if (done) done(entry);
+      };
+      sheet.show(options);
+    },
+  };
+
+  // Back from watching something: ask how it was, if enough time has passed.
+  function checkWatched() {
+    var w = Home.store.get(WATCH_KEY);
+    if (!w || sheet.open) return;
+    Home.store.set(WATCH_KEY, null);
+    if (Date.now() - w.at < Home.WATCHED_MIN_MS) return;
+    router.askScore({ title: w.title, appId: w.appId, appName: w.appName, source: "after-watching",
+      onDone: function () { if (router.screen === browse) browse.focus.refresh(); } });
+  }
+
+  function showStatus(text, hideAfter) {
+    var node = document.getElementById("status");
+    node.textContent = text;
+    node.hidden = false;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(hideStatus, hideAfter || 4000);
+  }
+
+  function hideStatus() {
+    clearTimeout(statusTimer);
+    document.getElementById("status").hidden = true;
+  }
+
+  var home = new Home.HomeScreen(router);
+  var browse = new Home.BrowseScreen(router);
+  var sheet = new Home.RateSheet();
+  router.show(home);
+
+  function dispatch(k, keyCode) {
+    if (sheet.open) sheet.key(k, keyCode);
+    else if (router.screen && k) router.screen.key(k);
+  }
+
+  // OK acts on release: a short press is "ok", a hold is "hold". Other keys act on press.
+  var okTimer = null;
+  var okHeld = false;
+  document.addEventListener("keydown", function (e) {
+    var k = KEYS[e.keyCode];
+    var isNumber = e.keyCode >= 49 && e.keyCode <= 53;
+    if (!k && !isNumber) return;
+    e.preventDefault();
+    if (k === "ok") {
+      if (e.repeat || okTimer || okHeld) return;
+      okTimer = setTimeout(function () {
+        okTimer = null;
+        okHeld = true;
+        dispatch("hold", e.keyCode);
+      }, HOLD_MS);
+      return;
+    }
+    dispatch(k, e.keyCode);
+  });
+  document.addEventListener("keyup", function (e) {
+    if (KEYS[e.keyCode] !== "ok") return;
+    e.preventDefault();
+    if (okHeld) { okHeld = false; return; } // the hold already acted
+    if (okTimer) { clearTimeout(okTimer); okTimer = null; dispatch("ok", e.keyCode); }
+  });
+
+  // webOS relaunches a running app instead of reloading it.
+  document.addEventListener("webOSRelaunch", function () { hideStatus(); checkWatched(); Home.ratings.sync(); });
+  // Leaving the app (another app opened, TV off): silence the trailer.
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { browse.clearStage(); return; }
+    checkWatched();
+    Home.ratings.sync();
+    if (router.screen === browse && !sheet.open) browse.focus.refresh(); // bring the trailer back
+  });
+
+  checkWatched(); // the app may have been closed while you watched
+  Home.ratings.sync();
+
+  Home.router = router; // for smoke tests
+  Home.sheet = sheet;
+  Home.checkWatched = checkWatched;
+})();

@@ -1,0 +1,217 @@
+"""Ratings service for the TV home screen.
+
+Stores the scores you give shows and movies in a SQLite database
+(data/ratings.db in this repo by default). The TV app talks to it over the
+home network.
+
+  GET  /health            -> {"ok": true}
+  GET  /ratings           -> {"ratings": [...]} newest first
+  POST /ratings           -> save or replace one score (JSON body, see save())
+  DELETE /ratings/<key>   -> remove a score
+
+Every request except /health needs the header `Authorization: Bearer <token>`,
+where the token is the contents of LG_HOME_TOKEN_FILE (written by tools/build).
+
+Run: python3 server/ratings_server.py [--host 0.0.0.0] [--port 8787] [--db data/ratings.db]
+"""
+from __future__ import annotations
+
+import argparse
+import hmac
+import json
+import os
+import sqlite3
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from urllib.parse import unquote
+
+REPO = Path(__file__).resolve().parent.parent
+DEFAULT_DB = REPO / "data" / "ratings.db"
+DEFAULT_TOKEN_FILE = Path.home() / ".config" / "lg-home" / "token"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS ratings (
+  key        TEXT PRIMARY KEY,          -- "movie:<tmdb id>" or "tv:<tmdb id>"
+  media_type TEXT NOT NULL CHECK (media_type IN ('movie', 'tv')),
+  tmdb_id    INTEGER NOT NULL,
+  title      TEXT NOT NULL,
+  year       TEXT,
+  service    TEXT,                      -- webOS app id it was watched on
+  stars      INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+  source     TEXT NOT NULL CHECK (source IN ('after-watching', 'browsing')),
+  genres     TEXT NOT NULL DEFAULT '[]',-- TMDB genre ids, JSON array
+  rated_at   INTEGER NOT NULL           -- unix ms, from the TV
+);
+"""
+
+FIELDS = ("key", "media_type", "tmdb_id", "title", "year", "service", "stars", "source", "genres", "rated_at")
+
+
+class ValidationError(ValueError):
+    pass
+
+
+def connect(db_path: Path) -> sqlite3.Connection:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    # One request at a time (HTTPServer), so sharing the connection across threads is safe.
+    conn = sqlite3.connect(db_path, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.executescript(SCHEMA)
+    return conn
+
+
+def validate(body: object) -> dict:
+    if not isinstance(body, dict):
+        raise ValidationError("body must be a JSON object")
+    media_type = body.get("type")
+    if media_type not in ("movie", "tv"):
+        raise ValidationError("type must be 'movie' or 'tv'")
+    tmdb_id = body.get("id")
+    if not isinstance(tmdb_id, int) or isinstance(tmdb_id, bool) or tmdb_id <= 0:
+        raise ValidationError("id must be a positive TMDB id")
+    title = body.get("title")
+    if not isinstance(title, str) or not title.strip():
+        raise ValidationError("title is required")
+    stars = body.get("stars")
+    if not isinstance(stars, int) or isinstance(stars, bool) or not 1 <= stars <= 5:
+        raise ValidationError("stars must be a whole number from 1 to 5")
+    source = body.get("source")
+    if source not in ("after-watching", "browsing"):
+        raise ValidationError("source must be 'after-watching' or 'browsing'")
+    genres = body.get("genres") or []
+    if not isinstance(genres, list) or not all(isinstance(g, int) for g in genres):
+        raise ValidationError("genres must be a list of TMDB genre ids")
+    rated_at = body.get("ratedAt")
+    if not isinstance(rated_at, int) or isinstance(rated_at, bool):
+        rated_at = int(time.time() * 1000)
+    return {
+        "key": f"{media_type}:{tmdb_id}",
+        "media_type": media_type,
+        "tmdb_id": tmdb_id,
+        "title": title.strip(),
+        "year": str(body.get("year") or "")[:4],
+        "service": str(body.get("appId") or "")[:200],
+        "stars": stars,
+        "source": source,
+        "genres": json.dumps(genres),
+        "rated_at": rated_at,
+    }
+
+
+def save(conn: sqlite3.Connection, row: dict) -> None:
+    # A later score replaces an earlier one; an older queued score never overwrites a newer one.
+    conn.execute(
+        f"INSERT INTO ratings ({', '.join(FIELDS)}) VALUES ({', '.join('?' for _ in FIELDS)}) "
+        "ON CONFLICT(key) DO UPDATE SET "
+        + ", ".join(f"{f}=excluded.{f}" for f in FIELDS if f != "key")
+        + " WHERE excluded.rated_at >= ratings.rated_at",
+        [row[f] for f in FIELDS],
+    )
+    conn.commit()
+
+
+def to_json(r: sqlite3.Row) -> dict:
+    return {
+        "key": r["key"],
+        "type": r["media_type"],
+        "id": r["tmdb_id"],
+        "title": r["title"],
+        "year": r["year"],
+        "appId": r["service"],
+        "stars": r["stars"],
+        "source": r["source"],
+        "genres": json.loads(r["genres"]),
+        "ratedAt": r["rated_at"],
+    }
+
+
+def make_handler(conn: sqlite3.Connection, token: str):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "lg-home-ratings/1"
+
+        def log_message(self, fmt, *args):  # one line per request, no bodies
+            print(f"{self.address_string()} {fmt % args}", flush=True)
+
+        def _send(self, status: int, payload: dict) -> None:
+            data = json.dumps(payload).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            # The TV app runs from file://, so its Origin is "null".
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _authorized(self) -> bool:
+            got = self.headers.get("Authorization", "")
+            if hmac.compare_digest(got, f"Bearer {token}"):
+                return True
+            self._send(401, {"error": "missing or wrong token"})
+            return False
+
+        def do_OPTIONS(self):
+            self._send(204, {})
+
+        def do_GET(self):
+            if self.path == "/health":
+                return self._send(200, {"ok": True})
+            if self.path != "/ratings":
+                return self._send(404, {"error": "not found"})
+            if not self._authorized():
+                return
+            rows = conn.execute("SELECT * FROM ratings ORDER BY rated_at DESC").fetchall()
+            self._send(200, {"ratings": [to_json(r) for r in rows]})
+
+        def do_POST(self):
+            if self.path != "/ratings":
+                return self._send(404, {"error": "not found"})
+            if not self._authorized():
+                return
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                if length > 64 * 1024:
+                    raise ValidationError("body too large")
+                row = validate(json.loads(self.rfile.read(length) or b"null"))
+            except (ValidationError, json.JSONDecodeError, ValueError) as e:
+                return self._send(400, {"error": str(e)})
+            save(conn, row)
+            saved = conn.execute("SELECT * FROM ratings WHERE key = ?", (row["key"],)).fetchone()
+            self._send(200, {"rating": to_json(saved)})
+
+        def do_DELETE(self):
+            if not self.path.startswith("/ratings/"):
+                return self._send(404, {"error": "not found"})
+            if not self._authorized():
+                return
+            key = unquote(self.path[len("/ratings/"):])
+            cur = conn.execute("DELETE FROM ratings WHERE key = ?", (key,))
+            conn.commit()
+            self._send(200, {"deleted": cur.rowcount})
+
+    return Handler
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--port", type=int, default=8787)
+    ap.add_argument("--db", type=Path, default=Path(os.environ.get("LG_HOME_DB", DEFAULT_DB)))
+    args = ap.parse_args()
+
+    token_file = Path(os.environ.get("LG_HOME_TOKEN_FILE", DEFAULT_TOKEN_FILE))
+    token = token_file.read_text().strip()
+    if len(token) < 16:
+        raise SystemExit(f"{token_file} must hold a token of at least 16 characters (run tools/build)")
+
+    conn = connect(args.db)
+    server = HTTPServer((args.host, args.port), make_handler(conn, token))
+    print(f"ratings: serving {args.db} on {args.host}:{args.port}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
