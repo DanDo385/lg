@@ -306,8 +306,7 @@
     live: live,
     rows: [
       { id: "new", name: "New and trending", load: newAndTrending },
-      { id: "continue", name: "Continue watching", load: continueWatching,
-        empty: "Shows and movies you open from here will show up in this row." },
+      { id: "continue", name: "Continue watching", load: continueWatching }, // hidden while empty
       { id: "recommended", name: "We think you'd like", load: recommended },
     ],
     topPicks: topPicks,

@@ -20,7 +20,7 @@ What the TV shows when it turns on. Both are real captures from the TV.
 
 ![A top pick's preview on the home screen](docs/screens/after-preview.jpg)
 
-**Browsing an app:** select an app to see what's on it. The highlighted title plays its trailer. The panel on the right switches between scores and a full description.
+**Browsing an app:** select an app to see what's on it. Rest on a title for three seconds and its trailer plays; when it ends, the highlight moves right to the next title and plays that one, so trailers keep going until you press a button. The panel on the right shows the year, Series or Movie, and the genre, then switches between scores and a full description.
 
 ![Browsing Netflix with a trailer playing](docs/screens/after-browse.jpg)
 
@@ -30,9 +30,9 @@ What the TV shows when it turns on. Both are real captures from the TV.
 - **Top picks for you.** The right 35% of the home screen lists the strongest recommendations across all your services, each with the service it's on. Scroll it with Up and Down. Rest on a title for two seconds and the left side plays its trailer and shows the Rotten Tomatoes, IMDb, Metacritic and TMDB scores with the description below them. OK opens it in its app, and holding OK scores it (or press a number, 0 for 10). The list stays put while you score, with your score shown on each title. Picks come from around the world, not only English-language titles (Gomorrah, Dark, Money Heist and the like), ranked by the same scores; whether one has an English dub depends on the service. The next time the home screen opens, the picks are recalculated with your new scores: titles you scored drop off, the rest are re-ranked, and new suggestions are tagged "New".
 - **A browse screen for every app except YouTube.** Each one has three rows:
   - **New and trending:** recent titles on that service, from TMDB.
-  - **Continue watching:** titles you opened from the launcher on that service. It's empty until you open something, and Down skips it while it's empty.
+  - **Continue watching:** titles you opened from the launcher on that service. The row is hidden until you open something, so Down goes straight to the next row.
   - **We think you'd like:** recommendations built from your own scores (see [Recommendations](#recommendations)).
-- **Trailers and scores on hover.** The highlighted title plays its trailer on a loop. The panel shows the Rotten Tomatoes critic and audience scores, IMDb, Metacritic and TMDB, the last shown as stars out of 5. Press Up to switch the panel to the full description.
+- **Trailers and scores on hover.** The highlighted title plays its trailer after three seconds, then moves on to the next title. The panel shows the Rotten Tomatoes critic and audience scores, IMDb, Metacritic and TMDB, the last shown as stars out of 5. Press Up to switch the panel to the full description.
 - **Your own scores.** Hold OK on any title to score it from 1 to 10 in half points (7, 7.5, 8 and so on). Left and Right move half a point; the number keys jump to whole scores, with 0 for 10. After you watch something for 10 minutes or more, the launcher asks "How was it?" when you come back. Scores are saved to a SQLite database on your computer.
 - **Home stays home.** A small watcher on your computer sends the TV back to this launcher whenever LG's home or an app that isn't yours comes up. That includes the Home button and the shortcut buttons on the remote.
 - **Ads and tracking off.** `tools/debloat` turns off LG's home promotions, screensaver ads, ad cookies, content recommendations and Live Plus.

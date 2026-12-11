@@ -4,7 +4,9 @@
   var Home = window.Home;
   var el = Home.el;
 
-  var TRAILER_DELAY = 900;  // ms on a title before its trailer starts
+  var TRAILER_DELAY = 3000; // ms on a title before its trailer starts
+  var FADE_MS = 600;        // a finished trailer's fade to the backdrop, as in style.css
+  var NO_TRAILER_WAIT = 3000; // ms on a title without a trailer before moving on
   var CARD_STEP = 399;      // card width + gap, must match style.css
 
   function BrowseScreen(router) {
@@ -15,6 +17,7 @@
     this.track = document.getElementById("shelves-track");
     this.detail = new Home.Detail(document.getElementById("browse-stage"));
     this.detail.onView = function () { self.setHint(); };
+    this.detail.onEnded = function () { self.trailerEnded(); };
     this.focus = new Home.Focus({ onChange: function (item, row, col) { self.onFocus(item, row, col); } });
     this.onTabs = false; // true while the Scores/About tabs have focus
   }
@@ -98,12 +101,10 @@
       shelf.list.appendChild(li);
       return { node: li, data: t };
     });
-    if (items.length) {
-      shelf.note.hidden = true;
-    } else {
-      shelf.note.textContent = shelf.def.empty || "Nothing here right now.";
-      shelf.note.hidden = false;
-    }
+    // A row with nothing in it (Continue watching before you've opened anything from
+    // here) isn't shown, so Down goes straight to the next row you can see.
+    shelf.note.hidden = true;
+    shelf.section.hidden = !items.length;
     var rows = this.focus.rows.slice();
     rows[r] = items;
     this.focus.setRows(rows);
@@ -123,6 +124,32 @@
   };
 
   BrowseScreen.prototype.clearStage = function () { this.detail.clearStage(); };
+
+  // A trailer finished (or the title has none): move right to the next title, whose
+  // trailer starts after TRAILER_DELAY, so trailers keep playing while you watch. At
+  // the end of a row it carries on at the start of the next row, then back to the top.
+  // Any key cancels it.
+  BrowseScreen.prototype.trailerEnded = function () {
+    var self = this;
+    if (this.router.screen !== this || this.onTabs || !document.getElementById("rate").hidden) return;
+    var token = this.detail.token;
+    var playing = this.detail.n.trailer.querySelector("iframe");
+    this.detail.fadeTrailer();
+    clearTimeout(this.advanceTimer);
+    this.advanceTimer = setTimeout(function () {
+      if (token !== self.detail.token || self.router.screen !== self) return;
+      self.advance();
+    }, playing ? FADE_MS : NO_TRAILER_WAIT);
+  };
+
+  BrowseScreen.prototype.advance = function () {
+    if (this.focus.horizontal(1)) return;
+    var rows = this.focus.rows;
+    for (var step = 1; step <= rows.length; step++) {
+      var r = (this.focus.row + step) % rows.length;
+      if (rows[r] && rows[r].length) { this.focus.focus(r, 0); return; }
+    }
+  };
 
   BrowseScreen.prototype.select = function () {
     var item = this.focus.current();
@@ -151,6 +178,7 @@
   };
 
   BrowseScreen.prototype.key = function (k) {
+    clearTimeout(this.advanceTimer); // you're driving: no moving on by itself
     if (k === "left" || k === "right" || k === "up" || k === "down") this.touched = true;
     if (this.onTabs) {
       switch (k) {
@@ -175,6 +203,7 @@
 
   BrowseScreen.prototype.show = function () { this.node.hidden = false; };
   BrowseScreen.prototype.hide = function () {
+    clearTimeout(this.advanceTimer);
     this.node.hidden = true;
     this.app = null;
     this.detail.stop();

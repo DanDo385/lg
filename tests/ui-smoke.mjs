@@ -221,11 +221,10 @@ try {
   await sleep(300);
   check("OK on Netflix opens its browse screen", await visible("#browse"));
   check("browse screen names the service", (await text("#browse .facts-service")) === "Netflix");
-  const shelfNames = await page.$$eval(".shelf-name", (ns) => ns.map((n) => n.textContent));
-  check("three rows in order", JSON.stringify(shelfNames) === JSON.stringify(["New and trending", "Continue watching", "We think you'd like"]), shelfNames.join(", "));
+  check("the year, Series or Movie, then the genre", /^\d{4}, (Series|Movie), [A-Z]/.test(await text("#browse .facts-meta")), await text("#browse .facts-meta"));
+  const shelfNames = await page.$$eval(".shelf:not([hidden]) .shelf-name", (ns) => ns.map((n) => n.textContent));
+  check("rows in order, with the empty Continue watching row left out", JSON.stringify(shelfNames) === JSON.stringify(["New and trending", "We think you'd like"]), shelfNames.join(", "));
   check("first row filled", (await page.$$eval(".shelf:nth-child(1) .card", (ns) => ns.length)) === 10);
-  check("empty Continue watching row explains itself",
-    (await text(".shelf:nth-child(2) .shelf-note")).startsWith("Shows and movies you open from here"));
   check("first title focused and named in the panel", (await text("#browse .facts-title")) === "Sample title 1");
   await sleep(400);
   const scores = await Promise.all(['#browse [data-score="rtCritic"]', '#browse [data-score="rtAudience"]', '#browse [data-score="imdb"]', '#browse [data-score="metacritic"]'].map(text));
@@ -258,8 +257,29 @@ try {
   await press("ArrowRight", 2);
   check("Right moves along the row", (await text("#browse .facts-title")) === "Sample title 3");
   await press("ArrowDown");
-  check("Down skips the empty row to We think you'd like",
+  check("Down goes straight to We think you'd like",
     (await page.$eval(".shelf:nth-child(3) .card.is-focused", () => true).catch(() => false)));
+
+  // Left alone, trailers keep playing: the next title to the right after each one.
+  const cardsIn3 = await page.$$eval(".shelf:nth-child(3) .card-name", (ns) => ns.map((n) => n.textContent));
+  const resting = await text("#browse .facts-title");
+  await sleep(2500);
+  check("a title without a trailer stays put for a while", (await text("#browse .facts-title")) === resting);
+  await sleep(4000); // 3 s waiting for a trailer, then 3 s on the artwork
+  const movedTo = await text("#browse .facts-title");
+  check("then it moves right to the next title", movedTo === cardsIn3[cardsIn3.indexOf(resting) + 1], `${resting} -> ${movedTo}`);
+  await page.evaluate(() => {
+    const stage = document.querySelector("#browse-stage .stage-trailer");
+    stage.textContent = "";
+    const f = document.createElement("iframe");
+    f.srcdoc = '<script>parent.postMessage("lg-home:trailer-ended", "*")</' + 'script>';
+    stage.appendChild(f);
+  });
+  await sleep(1200);
+  check("when a trailer ends it moves right, to the next trailer",
+    (await text("#browse .facts-title")) === cardsIn3[cardsIn3.indexOf(movedTo) + 1]);
+  await press("ArrowLeft", 2);
+  check("Left goes back along the row", (await text("#browse .facts-title")) === resting);
 
   // ---- score while browsing (hold OK) ----
   const before = await text("#browse .facts-title");
@@ -297,7 +317,8 @@ try {
   check("Back returns home", await visible("#home") && !(await visible("#browse")));
   await press("Enter");
   await sleep(300);
-  check("Continue watching lists the title opened", (await page.$$eval(".shelf:nth-child(2) .card-name", (ns) => ns.map((n) => n.textContent))).includes(watchedTitle));
+  check("Continue watching appears, listing the title opened", (await visible(".shelf:nth-child(2)")) &&
+    (await page.$$eval(".shelf:nth-child(2) .card-name", (ns) => ns.map((n) => n.textContent))).includes(watchedTitle));
 
   // ---- ratings reach SQLite through the service ----
   await page.evaluate(() => window.Home.ratings.rate(

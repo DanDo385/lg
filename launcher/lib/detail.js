@@ -10,6 +10,17 @@
   var VIEW_KEY = "home.facts.view";  // "scores" or "about", shared by every panel
   var instances = [];
 
+  // TMDB's genre names (movie and TV ids share one table). The first two are shown.
+  var GENRES = {"28": "Action", "12": "Adventure", "16": "Animation", "35": "Comedy", "80": "Crime",
+    "99": "Documentary", "18": "Drama", "10751": "Family", "14": "Fantasy", "36": "History", "27": "Horror",
+    "10402": "Music", "9648": "Mystery", "10749": "Romance", "878": "Science Fiction", "10770": "TV Movie",
+    "53": "Thriller", "10752": "War", "37": "Western", "10759": "Action & Adventure", "10762": "Kids",
+    "10763": "News", "10764": "Reality", "10765": "Sci-Fi & Fantasy", "10766": "Soap", "10767": "Talk",
+    "10768": "War & Politics"};
+  function genreNames(t) {
+    return (t.genres || []).map(function (g) { return GENRES[g]; }).filter(Boolean).slice(0, 2);
+  }
+
   // container: element to fill. options.short: compact score labels for a narrow panel.
   function Detail(container, options) {
     options = options || {};
@@ -90,8 +101,10 @@
     }, SCORES_DELAY);
     this.timers.trailer = setTimeout(function () {
       Home.catalog.trailer(t).then(function (key) {
-        if (token === self.token && key) self.playTrailer(key);
-      }).catch(function () { /* no trailer: the backdrop stays */ });
+        if (token !== self.token) return;
+        if (key) self.playTrailer(key);
+        else self.ended(); // no trailer: the backdrop stays, and the screen may move on
+      }).catch(function () { if (token === self.token) self.ended(); });
     }, trailerDelay);
   };
 
@@ -99,7 +112,7 @@
     var n = this.n;
     n.service.textContent = t ? label || "" : "";
     n.title.textContent = t ? t.title : "";
-    n.meta.textContent = t ? [t.year, t.type === "tv" ? "Series" : "Movie"].filter(Boolean).join(", ") : "";
+    n.meta.textContent = t ? [t.year, t.type === "tv" ? "Series" : "Movie"].concat(genreNames(t)).filter(Boolean).join(", ") : "";
     n.overview.textContent = t ? t.overview : "";
     var pending = t ? "…" : "";
     [n.rtCritic, n.rtAudience, n.imdb, n.metacritic].forEach(function (d) { d.textContent = pending; d.className = ""; });
@@ -171,6 +184,12 @@
     this.n.backdrop.removeAttribute("src");
   };
 
+  // The trailer finished, or there is none to play. onEnded (the home screen, a browse
+  // screen) decides what's next.
+  Detail.prototype.ended = function () {
+    if (this.onEnded) this.onEnded();
+  };
+
   // Stop everything in flight: trailer, pending scores.
   Detail.prototype.stop = function () {
     this.token++;
@@ -188,7 +207,7 @@
     instances.forEach(function (d) {
       var frame = d.n.trailer.querySelector("iframe");
       if (!frame || frame.contentWindow !== e.source) return;
-      if (e.data === "lg-home:trailer-unavailable") { frame.parentNode.removeChild(frame); return; }
+      if (e.data === "lg-home:trailer-unavailable") { frame.parentNode.removeChild(frame); d.ended(); return; }
       if (d.onEnded) d.onEnded();
       else e.source.postMessage("lg-home:trailer-replay", "*");
     });
