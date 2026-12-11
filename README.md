@@ -1,6 +1,6 @@
 # LG Home
 
-An ad-free home screen for LG webOS TVs. It replaces LG's home with a quiet launcher for the six streaming apps you actually use. Each app also gets a browse screen with trailers, critic and audience scores, a "Continue watching" row, and recommendations that learn from the scores you give.
+An ad-free home screen for LG webOS TVs. It replaces LG's home with a quiet launcher for the seven streaming apps you actually use. Each app also gets a browse screen with trailers, critic and audience scores, a "Continue watching" row, and recommendations that learn from the scores you give.
 
 It was built for and tested on a 2024 LG QNED75 running webOS 24. It installs as an ordinary developer app: no rooting, no firmware changes.
 
@@ -12,7 +12,7 @@ What the TV shows when it turns on. Both are real captures from the TV.
 
 ![LG's stock home screen](docs/screens/before.jpg)
 
-**After:** the clock, your six apps and Settings on the left, and your top picks across every service on the right.
+**After:** the clock, your seven apps and Settings centered on the left, and your top picks across every service on the right.
 
 ![The custom home screen](docs/screens/after.jpg)
 
@@ -26,7 +26,7 @@ What the TV shows when it turns on. Both are real captures from the TV.
 
 ## What it does
 
-- **Six apps and your top picks.** Netflix, YouTube, Prime Video, HBO Max, Paramount+ and Apple TV. There are no ads, banners or sponsored rows. The apps take the left 65% of the screen with 230px tiles. Change the list in `launcher/apps.js`, and the matching app ids in `YOURS` in `tools/guard.py`.
+- **Seven apps and your top picks.** Netflix, YouTube, Prime Video, HBO Max, Paramount+, Apple TV and Peacock, four to a row. There are no ads, banners or sponsored rows. The apps take the left 65% of the screen with 230px tiles, centered under the clock. Prime Video also covers the Prime Video Channels you pay for through Amazon (BritBox here), since they play in the Prime Video app: add a channel's TMDB provider id to Prime Video's `providers`. Change the list in `launcher/apps.js`, and the matching app ids in `YOURS` in `tools/guard.py`.
 - **Top picks for you.** The right 35% of the home screen lists the strongest recommendations across all your services, each with the service it's on. Scroll it with Up and Down. Rest on a title for two seconds and the left side plays its trailer and shows the Rotten Tomatoes, IMDb, Metacritic and TMDB scores with the description below them. OK opens it in its app, and holding OK scores it (or press a number, 0 for 10). The list stays put while you score, with your score shown on each title. Picks come from around the world, not only English-language titles (Gomorrah, Dark, Money Heist and the like), ranked by the same scores; whether one has an English dub depends on the service. The next time the home screen opens, the picks are recalculated with your new scores: titles you scored drop off, the rest are re-ranked, and new suggestions are tagged "New".
 - **A browse screen for every app except YouTube.** Each one has three rows:
   - **New and trending:** recent titles on that service, from TMDB.
@@ -205,7 +205,7 @@ The UI smoke test drives the launcher in headless Chrome (through `puppeteer-cor
 - Scores come from [MDBList](https://mdblist.com/).
 - [alga](https://github.com/Tenzer/alga) pairs with and controls the TV.
 - The [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) font is under the SIL Open Font License (`launcher/fonts/OFL.txt`).
-- LG, webOS, Netflix, YouTube, Prime Video, HBO Max, Paramount+ and Apple TV are trademarks of their owners. Their icons are included only to identify the apps the launcher opens. This project is not affiliated with or endorsed by any of them.
+- LG, webOS, Netflix, YouTube, Prime Video, BritBox, HBO Max, Paramount+, Apple TV and Peacock are trademarks of their owners. Their icons are included only to identify the apps the launcher opens. This project is not affiliated with or endorsed by any of them.
 
 ## License
 

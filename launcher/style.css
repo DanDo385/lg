@@ -40,7 +40,7 @@ html, body {
 
 ul { list-style: none; }
 
-/* Left 65%: clock, apps, Settings (or a pick's preview). Right 35%: top picks. */
+/* Left 65%: clock, apps, Settings (or a pick's preview), centered. Right 35%: top picks. */
 .home {
   position: relative;
   height: 100%;
@@ -54,9 +54,11 @@ ul { list-style: none; }
 .home-preview { grid-column: 1; grid-row: 1; min-width: 0; }
 
 .home-main {
-  padding: var(--safe-y) 48px var(--safe-y) var(--safe-x);
+  padding: var(--safe-y) var(--safe-x);
   display: grid;
   grid-template-rows: 1fr auto auto;
+  justify-items: center;
+  text-align: center;
 }
 
 /* The clock is the one loud thing on the screen. */
@@ -64,6 +66,7 @@ ul { list-style: none; }
 
 .clock {
   display: flex;
+  justify-content: center;
   align-items: baseline;
   gap: 20px;
   font-variation-settings: "opsz" 96;
@@ -90,10 +93,13 @@ ul { list-style: none; }
   color: var(--subtle);
 }
 
+/* Four to a row; a shorter last row sits centered under the one above. */
 .grid {
-  display: grid;
-  grid-template-columns: repeat(3, var(--tile));
-  gap: 40px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 40px 32px;
+  width: calc(4 * var(--tile) + 3 * 32px);
 }
 
 .tile {
@@ -135,7 +141,7 @@ ul { list-style: none; }
   margin-top: 28px;
 }
 
-.utilities ul { display: flex; gap: 20px; }
+.utilities ul { display: flex; justify-content: center; gap: 20px; }
 
 .utility {
   padding: 12px 30px;

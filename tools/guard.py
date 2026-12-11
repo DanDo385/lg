@@ -27,6 +27,7 @@ YOURS = {
     "com.wbd.stream",
     "com.cbs-all-access.webapp.prod",
     "com.apple.appletv",
+    "com.peacock.tv",
 }
 # LG's home screens and content apps the remote's buttons open: always replaced.
 LG_HOME = {

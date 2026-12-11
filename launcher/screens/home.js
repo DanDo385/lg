@@ -6,7 +6,7 @@
   "use strict";
   var Home = window.Home;
   var el = Home.el;
-  var COLUMNS = 3;
+  var COLUMNS = 4;
   var FOCUS_KEY = "home.focus";
   var PICKS = 30;             // how many picks the list holds
   var PREVIEW_DELAY = 2000;   // ms on a pick before its preview takes over the left side

@@ -83,8 +83,17 @@ try {
 
   // ---- home ----
   const tiles = await page.$$eval("#grid .tile", (ns) => ns.map((n) => n.getAttribute("aria-label")));
-  check("home shows exactly the six apps in order",
-    JSON.stringify(tiles) === JSON.stringify(["Netflix", "YouTube", "Prime Video", "HBO Max", "Paramount+", "Apple TV"]), tiles.join(", "));
+  check("home shows exactly the seven apps in order",
+    JSON.stringify(tiles) === JSON.stringify(["Netflix", "YouTube", "Prime Video", "HBO Max", "Paramount+", "Apple TV", "Peacock"]), tiles.join(", "));
+  const mid = (sel, all) => page.$$eval(sel, (ns, all) => (all ? ns : ns.slice(0, 1)).map((n) => { const b = n.getBoundingClientRect(); return Math.round(b.left + b.width / 2); }), all);
+  const centers = [...(await mid(".clock")), ...(await mid(".date")), ...(await mid("#focused-name")), ...(await mid("#utilities"))];
+  const tileRows = await page.$$eval("#grid .tile", (ns) => {
+    const by = {}; // centers, so the focused tile's zoom doesn't count
+    ns.forEach((n) => { const b = n.getBoundingClientRect(); const y = Math.round((b.top + b.bottom) / 2); (by[y] = by[y] || []).push((b.left + b.right) / 2); });
+    return Object.values(by).map((r) => Math.round((Math.min(...r) + Math.max(...r)) / 2));
+  });
+  check("clock, both rows of apps and Settings are centered on the left side",
+    tileRows.length === 2 && [...centers, ...tileRows].every((c) => Math.abs(c - 624) <= 2), JSON.stringify({ centers, tileRows }));
   check("Netflix has focus at start", (await text("#focused-name")) === "Netflix");
   check("clock shows a time", /^\d{1,2}:\d{2}$/.test(await text("#time")));
   check("app tiles are 230px (20% larger)", (await page.$eval(".tile", (n) => n.offsetWidth)) === 230);
@@ -97,7 +106,7 @@ try {
   await shot("1-home");
 
   // ---- top picks: scroll, preview, score ----
-  await press("ArrowRight", 3);
+  await press("ArrowRight", 4);
   check("Right past the last tile in a row enters the picks", await page.$eval("#picks-list .pick", (n) => n.classList.contains("is-focused")));
   check("the app tile loses its highlight", (await page.$$(".tile.is-focused")).length === 0);
   check("the picks say how to score", (await text("#picks-hint")) === "Hold OK to score, Left for your apps");
@@ -186,7 +195,7 @@ try {
   await page.evaluate(() => window.Home.router.screen.loadPicks());
   await press("ArrowLeft");
   // Coming back to the home screen recalculates the picks with the new score.
-  await press("ArrowLeft", 2);
+  await press("ArrowLeft", 3); // from HBO Max, the end of the first row, back to Netflix
   await press("Enter");
   await page.waitForFunction(() => !document.getElementById("browse").hidden);
   await press("Escape");
