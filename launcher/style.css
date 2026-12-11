@@ -548,6 +548,29 @@ ul { list-style: none; }
   letter-spacing: -0.01em;
 }
 
+/* For you | Trending | Critics: which list the panel shows */
+.picks-tabs {
+  display: flex;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 6px;
+  align-self: flex-start;
+  border-radius: 999px;
+  background: var(--base);
+  transition: box-shadow 160ms ease-out;
+}
+
+.picks-tabs.is-focused { box-shadow: 0 0 0 4px var(--surface), 0 0 0 8px var(--iris); }
+
+.picks-tab {
+  padding: 8px 24px;
+  border-radius: 999px;
+  font-size: 24px;
+  color: var(--subtle);
+}
+
+.picks-tab.is-on { background: var(--overlay); color: var(--text); }
+
 .picks-note {
   margin-top: 16px;
   font-size: 30px;

@@ -12,7 +12,7 @@ What the TV shows when it turns on. Both are real captures from the TV.
 
 ![LG's stock home screen](docs/screens/before.jpg)
 
-**After:** the clock, your seven apps and Settings centered on the left, and your top picks across every service on the right.
+**After:** the clock, your seven apps and Settings centered on the left, and on the right a list you can switch between three: what we think you'd like, what's trending across your services, and critics' favorites.
 
 ![The custom home screen](docs/screens/after.jpg)
 
@@ -26,8 +26,13 @@ What the TV shows when it turns on. Both are real captures from the TV.
 
 ## What it does
 
-- **Seven apps and your top picks.** Netflix, YouTube, Prime Video, HBO Max, Paramount+, Apple TV and Peacock, four to a row. There are no ads, banners or sponsored rows. The apps take the left 65% of the screen with 230px tiles, centered under the clock. Prime Video also covers the Prime Video Channels you pay for through Amazon (BritBox here), since they play in the Prime Video app: add a channel's TMDB provider id to Prime Video's `providers`. Change the list in `launcher/apps.js`, and the matching app ids in `YOURS` in `tools/guard.py`.
-- **Top picks for you.** The right 35% of the home screen lists the strongest recommendations across all your services, each with the service it's on. Scroll it with Up and Down. Rest on a title for two seconds and the left side plays its trailer and shows the Rotten Tomatoes, IMDb, Metacritic and TMDB scores with the description below them. OK opens it in its app, and holding OK scores it (or press a number, 0 for 10). The list stays put while you score, with your score shown on each title. Picks come from around the world, not only English-language titles (Gomorrah, Dark, Money Heist and the like), ranked by the same scores; whether one has an English dub depends on the service. The next time the home screen opens, the picks are recalculated with your new scores: titles you scored drop off, the rest are re-ranked, and new suggestions are tagged "New".
+- **Seven apps.** Netflix, YouTube, Prime Video, HBO Max, Paramount+, Apple TV and Peacock, four to a row. There are no ads, banners or sponsored rows. The apps take the left 65% of the screen with 230px tiles, centered under the clock. Prime Video also covers the Prime Video Channels you pay for through Amazon (BritBox here), since they play in the Prime Video app: add a channel's TMDB provider id to Prime Video's `providers`. Change the list in `launcher/apps.js`, and the matching app ids in `YOURS` in `tools/guard.py`.
+- **Three lists on the right.** The right 35% of the home screen shows one of three lists, each title with the service it's on. Press Up from the top of the list to reach the For you, Trending and Critics tabs, then Left and Right to switch; the launcher remembers the one you chose.
+  - **We think you'd like (For you):** the strongest recommendations across all your services, from your scores (see [Recommendations](#recommendations)).
+  - **Trending everywhere:** every service's new and trending titles merged into one list, most popular on TMDB first.
+  - **Critics' favorites:** the best-rated titles on each of your services, re-ranked by the critics (the average of Rotten Tomatoes critics and Metacritic, whichever a title has). The preview shows the critics' score, for example "HBO Max, 96% with critics". The list is worked out once every three days, so the first time takes a few seconds.
+
+  Titles you've scored are left out of Trending and Critics' favorites. Scroll a list with Up and Down. Rest on a title for two seconds and the left side plays its trailer and shows the Rotten Tomatoes, IMDb, Metacritic and TMDB scores with the description below them. OK opens it in its app, and holding OK scores it (or press a number, 0 for 10). The list stays put while you score, with your score shown on each title. Picks come from around the world, not only English-language titles (Gomorrah, Dark, Money Heist and the like), ranked by the same scores; whether one has an English dub depends on the service. The next time the home screen opens, the picks are recalculated with your new scores: titles you scored drop off, the rest are re-ranked, and new suggestions are tagged "New".
 - **A browse screen for every app except YouTube.** Each one has three rows:
   - **New and trending:** recent titles on that service, from TMDB.
   - **Continue watching:** titles you opened from the launcher on that service. The row is hidden until you open something, so Down goes straight to the next row.
@@ -151,8 +156,8 @@ To check it all works, press Home on the remote. Within about a second the TV sh
 
 | Button | On the home screen | On a browse screen |
 |---|---|---|
-| Left and Right | Move between apps. Right from the end of a row goes to your top picks, Left comes back | Move along a row |
-| Up and Down | Move between the apps and Settings, or scroll your top picks | Move between rows. Up from the top row reaches the Scores and About tabs |
+| Left and Right | Move between apps. Right from the end of a row goes to the list on the right, Left comes back. On the list tabs, switch between For you, Trending and Critics | Move along a row |
+| Up and Down | Move between the apps and Settings, or scroll the list. Up from its top reaches the list tabs | Move between rows. Up from the top row reaches the Scores and About tabs |
 | OK | Open the app's browse screen (YouTube opens directly), or open a pick in its app | Open the title in its app |
 | Hold OK | Score the highlighted pick, 1 to 10 in half points | Score the title, 1 to 10 in half points |
 | Back | Close a pick's preview | Return to the home screen |
@@ -169,7 +174,7 @@ Power, Source (inputs), Settings and volume keep working as usual. The guard lea
 3. **Only what's on that service.** Strong picks from outside the service's usual lists are checked against TMDB's "where to watch" data before they appear.
 4. **The ranking** mixes those signals with each title's overall rating, and leaves out anything you've scored or opened.
 
-The top of the right-hand panel says why a title is there, for example "Because you liked Interstellar". The row is rebuilt whenever your scores change. The home screen's top picks merge every service's recommendations into one list; a title on several services keeps its best showing.
+The top of the right-hand panel says why a title is there, for example "Because you liked Interstellar". The row is rebuilt whenever your scores change. The home screen's "We think you'd like" list merges every service's recommendations into one list; a title on several services keeps its best showing.
 
 ## Development
 

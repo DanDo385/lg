@@ -109,7 +109,7 @@ try {
   await press("ArrowRight", 4);
   check("Right past the last tile in a row enters the picks", await page.$eval("#picks-list .pick", (n) => n.classList.contains("is-focused")));
   check("the app tile loses its highlight", (await page.$$(".tile.is-focused")).length === 0);
-  check("the picks say how to score", (await text("#picks-hint")) === "Hold OK to score, Left for your apps");
+  check("the picks say how to score", (await text("#picks-hint")) === "Hold OK to score, Up for other lists");
   await sleep(700);
   check("no preview before a couple of seconds", !(await visible("#home-preview")) && (await visible("#home-main")));
   await sleep(1800);
@@ -192,6 +192,38 @@ try {
   });
   check("new suggestions get a New tag", change.added.join() === "A fresh pick" && change.tags === 1, JSON.stringify(change));
   await shot("1e-new-pick");
+
+  // ---- the lists on the right: For you, Trending, Critics ----
+  const at = await page.evaluate(() => window.Home.router.screen.pick);
+  await press("ArrowUp", at + 1);
+  check("Up from the first pick reaches the list switcher", await page.$eval("#picks-tabs", (n) => n.classList.contains("is-focused")) &&
+    (await page.$$("#picks-list .pick.is-focused")).length === 0);
+  const tabs = await page.$$eval(".picks-tab", (ns) => ns.map((n) => n.textContent + (n.classList.contains("is-on") ? "*" : "")));
+  check("three lists, For you chosen", tabs.join() === "For you*,Trending,Critics", tabs.join());
+  check("the heading names the list", (await text("#picks-head")) === "We think you'd like");
+  const loaded = () => page.waitForFunction(() => window.Home.router.screen.picks.length > 0);
+  await press("ArrowRight");
+  await loaded();
+  check("Right switches to Trending everywhere", (await text("#picks-head")) === "Trending everywhere" &&
+    (await text(".picks-tab.is-on")) === "Trending");
+  check("trending leaves out titles you've scored", !(await page.$$eval(".pick-title", (ns, t) => ns.some((n) => n.textContent === t), scored)));
+  await press("ArrowRight");
+  await loaded();
+  const crit = await page.evaluate(() => window.Home.router.screen.picks.map((p) => p.title.critics));
+  check("then Critics' favorites, best reviewed first", (await text("#picks-head")) === "Critics' favorites" &&
+    crit.length > 3 && crit.every((c, i) => i === 0 || c <= crit[i - 1]), crit.join());
+  check("the list you chose is remembered", (await page.evaluate(() => localStorage.getItem("home.list"))).includes("critics"));
+  await press("ArrowDown");
+  await sleep(2700);
+  check("a critics' pick previews with its critics' score", (await text("#home-preview .facts-service")).includes("% with critics"),
+    await text("#home-preview .facts-service"));
+  await shot("1f-critics");
+  await press("ArrowUp");
+  check("Up closes the preview on the way to the lists", !(await visible("#home-preview")));
+  await press("ArrowLeft", 2);
+  await loaded();
+  check("Left goes back to For you", (await text("#picks-head")) === "We think you'd like");
+  await press("ArrowDown");
   await page.evaluate(() => window.Home.router.screen.loadPicks());
   await press("ArrowLeft");
   // Coming back to the home screen recalculates the picks with the new score.

@@ -53,6 +53,7 @@
       backdrop: r.backdrop_path ? IMG + "w780" + r.backdrop_path : "",
       backdropLarge: r.backdrop_path ? IMG + "w1280" + r.backdrop_path : "",
       stars: r.vote_count ? Math.round(r.vote_average * 5) / 10 : null, // 0-10 -> 0-5, one decimal
+      popularity: r.popularity || 0,
       genres: r.genre_ids || [],
     };
   }
@@ -84,7 +85,7 @@
 
   function newAndTrending(app) {
     if (!live) return Promise.resolve(Home.samples.slice(0, 10));
-    return cached("home.new." + app.id, 6 * HOUR, function () {
+    return cached("home.new2." + app.id, 6 * HOUR, function () {
       return Promise.all([
         discover("movie", app.providers, {
           sort_by: "popularity.desc",
@@ -242,6 +243,111 @@
     });
   }
 
+  function copy(t, extra) {
+    var o = {};
+    [t, extra || {}].forEach(function (x) { Object.keys(x).forEach(function (k) { o[k] = x[k]; }); });
+    return o;
+  }
+
+  // Titles you've scored are left out of the shared lists: you've seen them.
+  function unscored(list) {
+    var scored = {};
+    Home.ratings.all().forEach(function (r) { scored[r.key] = true; });
+    return list.filter(function (p) { return !scored[p.title.key]; });
+  }
+
+  function servicesWithTitles() {
+    return (window.HOME_APPS || []).filter(function (a) { return a.providers; });
+  }
+
+  // ---------- trending across every service ----------
+  // Each service's "New and trending" row, merged and ordered by TMDB popularity.
+  function trending(limit) {
+    var apps = servicesWithTitles();
+    return Promise.all(apps.map(function (app) {
+      return settle(newAndTrending(app)).then(function (list) {
+        return list.map(function (t, i) { return { title: t, app: app, rank: i }; });
+      });
+    })).then(function (lists) {
+      var seen = {};
+      var all = [].concat.apply([], lists).sort(function (a, b) {
+        return (b.title.popularity || 0) - (a.title.popularity || 0) || a.rank - b.rank;
+      }).filter(function (p) {
+        if (seen[p.title.key]) return false;
+        return (seen[p.title.key] = true);
+      });
+      return unscored(all).slice(0, limit || 30);
+    });
+  }
+
+  // ---------- critics' favorites ----------
+  // TMDB's best-rated titles on each service, re-ranked by the critics: the
+  // average of Rotten Tomatoes (critics) and Metacritic, whichever it has.
+  var CRITICS_PER_SERVICE = 6; // each of movies and series: keeps MDBList lookups down
+
+  function criticScore(s) {
+    var v = [s.rtCritic, s.metacritic].filter(function (x) { return x != null; });
+    return v.length ? Math.round(v.reduce(function (a, b) { return a + b; }, 0) / v.length) : null;
+  }
+
+  function inTurn(items, size, work) { // a few lookups at a time, so MDBList doesn't refuse them
+    var out = [];
+    var i = 0;
+    function next() {
+      if (i >= items.length) return Promise.resolve(out);
+      var batch = items.slice(i, i += size);
+      return Promise.all(batch.map(work)).then(function (res) { out = out.concat(res); return next(); });
+    }
+    return next();
+  }
+
+  function criticsCandidates() {
+    var apps = servicesWithTitles();
+    if (!live) return Promise.resolve(Home.samples.map(function (t, i) { return { title: t, app: apps[i % apps.length] }; }));
+    return Promise.all(apps.map(function (app) {
+      return Promise.all([
+        settle(discover("movie", app.providers, { sort_by: "vote_average.desc", "vote_count.gte": 1500 })),
+        settle(discover("tv", app.providers, { sort_by: "vote_average.desc", "vote_count.gte": 400 })),
+      ]).then(function (both) {
+        return interleave(both[0].slice(0, CRITICS_PER_SERVICE), both[1].slice(0, CRITICS_PER_SERVICE), 99)
+          .map(function (t) { return { title: t, app: app }; });
+      });
+    })).then(function (lists) {
+      var seen = {};
+      return [].concat.apply([], lists).filter(function (p) {
+        if (seen[p.title.key]) return false;
+        return (seen[p.title.key] = true);
+      });
+    });
+  }
+
+  function criticsFavorites(limit) {
+    var build = function () {
+      return criticsCandidates().then(function (cands) {
+        return inTurn(cands, 4, function (p) {
+          return scores(p.title).then(function (s) {
+            var c = criticScore(s);
+            return c == null ? null : { title: copy(p.title, { critics: c, reason: c + "% with critics" }), appId: p.app.id };
+          }, function () { return null; });
+        });
+      }).then(function (scored) {
+        var list = scored.filter(Boolean).sort(function (a, b) {
+          return b.title.critics - a.title.critics || (b.title.stars || 0) - (a.title.stars || 0);
+        });
+        if (!list.length) throw new Error("no critics' scores came back");
+        return list;
+      });
+    };
+    var apps = servicesWithTitles();
+    var load = live ? cached("home.critics." + apps.map(function (a) { return a.id; }).join(","), 3 * DAY, build) : build();
+    return load.then(function (list) {
+      var byId = {};
+      apps.forEach(function (a) { byId[a.id] = a; });
+      var out = list.filter(function (p) { return byId[p.appId]; }).map(function (p) { return { title: p.title, app: byId[p.appId] }; });
+      return unscored(out).slice(0, limit || 30);
+    });
+  }
+
   // ---------- per-title details ----------
 
   function trailer(title) {
@@ -310,6 +416,15 @@
       { id: "recommended", name: "We think you'd like", load: recommended },
     ],
     topPicks: topPicks,
+    // The home screen's lists on the right, in tab order.
+    lists: [
+      { id: "foryou", tab: "For you", name: "We think you'd like", load: topPicks,
+        empty: "Nothing to suggest yet. Score a few shows and picks show up here." },
+      { id: "trending", tab: "Trending", name: "Trending everywhere", load: trending,
+        empty: "Nothing trending came back. It tries again when you come back here." },
+      { id: "critics", tab: "Critics", name: "Critics' favorites", load: criticsFavorites,
+        empty: "Couldn't get critics' scores right now. It tries again when you come back here." },
+    ],
     trailer: trailer,
     scores: scores,
     remember: remember,

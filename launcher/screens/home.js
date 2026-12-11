@@ -8,6 +8,7 @@
   var el = Home.el;
   var COLUMNS = 4;
   var FOCUS_KEY = "home.focus";
+  var LIST_KEY = "home.list";  // which list on the right you chose last
   var PICKS = 30;             // how many picks the list holds
   var PREVIEW_DELAY = 2000;   // ms on a pick before its preview takes over the left side
   var NEW_FOR = 15000;   // ms the "New" tag stays on picks that came in after a score
@@ -31,7 +32,13 @@
     this.picksList = document.getElementById("picks-list");
     this.picksNote = document.getElementById("picks-note");
     this.picksHint = document.getElementById("picks-hint");
-    this.zone = "apps";       // "apps" (tiles and Settings) or "picks" (the list)
+    this.picksHead = document.getElementById("picks-head");
+    this.picksTabs = document.getElementById("picks-tabs");
+    this.lists = Home.catalog.lists;
+    var savedList = Home.store.get(LIST_KEY);
+    this.list = 0;
+    this.lists.forEach(function (l, i) { if (l.id === savedList) self.list = i; });
+    this.zone = "apps";       // "apps" (tiles and Settings), "tabs" (the list switcher) or "picks" (the list)
     this.picks = [];          // [{ title, app, node }]
     this.pick = 0;            // focused pick
     this.picksSig = "";
@@ -49,6 +56,7 @@
       },
     });
     this.render();
+    this.renderTabs();
     this.tick();
     var saved = Home.store.get(FOCUS_KEY);
     if (!saved || !this.focus.focus(saved.row, saved.col)) this.focus.focus(0, 0);
@@ -99,7 +107,62 @@
     });
   };
 
-  // ---------- top picks ----------
+  // ---------- the lists on the right: For you, Trending, Critics ----------
+
+  HomeScreen.prototype.renderTabs = function () {
+    var self = this;
+    this.picksTabs.textContent = "";
+    this.tabNodes = this.lists.map(function (l, i) {
+      var t = el("span", "picks-tab", l.tab);
+      t.setAttribute("role", "tab");
+      t.addEventListener("mouseenter", function () { if (self.router.screen === self) self.toTabs(); });
+      t.addEventListener("click", function () { self.toTabs(); self.switchList(i); });
+      self.picksTabs.appendChild(t);
+      return t;
+    });
+    this.markTabs();
+  };
+
+  HomeScreen.prototype.markTabs = function () {
+    var self = this;
+    this.tabNodes.forEach(function (t, i) {
+      t.classList.toggle("is-on", i === self.list);
+      t.setAttribute("aria-selected", String(i === self.list));
+    });
+    this.picksHead.textContent = this.lists[this.list].name;
+  };
+
+  HomeScreen.prototype.switchList = function (i) {
+    if (i < 0 || i >= this.lists.length || i === this.list) return false;
+    this.list = i;
+    Home.store.set(LIST_KEY, this.lists[i].id);
+    this.markTabs();
+    this.closePreview();
+    this.picks = [];
+    this.pick = 0;
+    this.picksSig = null; // a different list: nothing in it is "New"
+    this.picksList.textContent = "";
+    this.picksList.style.transform = "";
+    this.picksNote.textContent = "Loading";
+    this.picksNote.hidden = false;
+    this.loadPicks();
+    this.setHints();
+    return true;
+  };
+
+  HomeScreen.prototype.toTabs = function () {
+    this.closePreview();
+    if (this.zone === "tabs") return;
+    if (this.zone === "apps" && this.focus.active) this.focus.active.node.classList.remove("is-focused");
+    var p = this.picks[this.pick];
+    if (p) p.node.classList.remove("is-focused");
+    this.zone = "tabs";
+    this.picksNode.classList.add("is-active");
+    this.picksTabs.classList.add("is-focused");
+    this.setHints();
+  };
+
+  // ---------- the picks ----------
 
   // Resolves to what changed: { added: titles new to the list, reordered: bool },
   // or null when a newer load took over.
@@ -107,11 +170,12 @@
   HomeScreen.prototype.loadPicks = function (markNew) {
     var self = this;
     var token = ++this.picksToken;
-    return Home.catalog.topPicks(PICKS).then(function (list) {
-      return token === self.picksToken ? self.setPicks(list, markNew) : null;
+    var list = this.lists[this.list];
+    return list.load(PICKS).then(function (items) {
+      return token === self.picksToken ? self.setPicks(items, markNew) : null;
     }).catch(function () {
       if (token !== self.picksToken || self.picks.length) return null;
-      self.picksNote.textContent = "Couldn't load picks. They'll try again when you come back here.";
+      self.picksNote.textContent = list.empty;
       self.picksNote.hidden = false;
     });
   };
@@ -160,7 +224,7 @@
       return { title: p.title, app: p.app, node: li };
     });
 
-    this.picksNote.textContent = "Nothing to suggest yet. Score a few shows and picks show up here.";
+    this.picksNote.textContent = this.lists[this.list].empty;
     this.picksNote.hidden = this.picks.length > 0;
     this.setHints();
 
@@ -271,10 +335,11 @@
   // ---------- moving between the two sides ----------
 
   HomeScreen.prototype.toPicks = function (i) {
-    if (!this.picks.length) return false;
+    if (!this.picks.length) { this.toTabs(); return true; } // still loading, or empty: the list switcher
     if (this.zone !== "picks") {
+      if (this.zone === "apps" && this.focus.active) this.focus.active.node.classList.remove("is-focused");
+      this.picksTabs.classList.remove("is-focused");
       this.zone = "picks";
-      if (this.focus.active) this.focus.active.node.classList.remove("is-focused");
       this.picksNode.classList.add("is-active");
     }
     this.focusPick(i == null ? this.pick : i, i == null);
@@ -288,6 +353,7 @@
     this.zone = "apps";
     var p = this.picks[this.pick];
     if (p) p.node.classList.remove("is-focused");
+    this.picksTabs.classList.remove("is-focused");
     this.picksNode.classList.remove("is-active");
     if (this.focus.active) this.focus.active.node.classList.add("is-focused");
     this.setHints();
@@ -295,10 +361,14 @@
 
   HomeScreen.prototype.setHints = function () {
     if (this.zone === "apps") {
-      this.picksHint.textContent = this.picks.length ? "Right to browse your picks" : "";
+      this.picksHint.textContent = this.picks.length ? "Right to browse these" : "";
       return;
     }
-    this.picksHint.textContent = "Hold OK to score, Left for your apps";
+    if (this.zone === "tabs") {
+      this.picksHint.textContent = "Left and Right switch lists, Down to browse";
+      return;
+    }
+    this.picksHint.textContent = "Hold OK to score, Up for other lists";
     this.detail.setHint("OK to watch, hold OK to score");
   };
 
@@ -360,9 +430,18 @@
 
   HomeScreen.prototype.key = function (k, value) {
     this.cancelAdvance(); // you're driving: no moving on by itself
+    if (this.zone === "tabs") {
+      switch (k) {
+        case "left": if (!this.switchList(this.list - 1)) this.toApps(); break;
+        case "right": this.switchList(this.list + 1); break;
+        case "down": case "ok": if (this.picks.length) this.toPicks(0); break;
+        case "back": this.toApps(); break;
+      }
+      return;
+    }
     if (this.zone === "picks") {
       switch (k) {
-        case "up": this.focusPick(this.pick - 1); break;
+        case "up": if (this.pick === 0) this.toTabs(); else this.focusPick(this.pick - 1); break;
         case "down": this.focusPick(this.pick + 1); break;
         case "left": this.toApps(); break;
         case "right": break;
