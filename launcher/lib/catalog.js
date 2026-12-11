@@ -104,6 +104,10 @@
     return Promise.resolve(history().filter(function (h) { return h.appId === app.id; }));
   }
 
+  // Original languages other than English that the pools also draw from, so shows
+  // from around the world (Gomorrah, Dark, Money Heist ...) compete with the rest.
+  var WORLD = "ko|ja|es|fr|de|it|da|sv|no|nb|hi|pt|tr|pl|nl|zh|cn|th|fi|he|id|ru|is|ta|te|ml|tl|ar";
+
   // ---------- "We think you'd like" ----------
   // lib/recommend.js ranks; this gathers what it ranks: a pool of titles on the
   // service, TMDB's "people who liked X also liked" lists for the titles you
@@ -115,7 +119,7 @@
   function settle(promise) { return promise.catch(function () { return []; }); }
 
   function servicePool(app) {
-    return cached("home.pool." + app.id, 12 * HOUR, function () {
+    return cached("home.pool2." + app.id, 12 * HOUR, function () {
       var popular = { sort_by: "popularity.desc", "vote_count.gte": 100 };
       var best = { sort_by: "vote_average.desc" };
       function p(base, extra) {
@@ -129,6 +133,11 @@
         settle(discover("tv", app.providers, popular)),
         settle(discover("tv", app.providers, p(popular, { page: 2 }))),
         settle(discover("tv", app.providers, p(best, { "vote_count.gte": 300 }))),
+        // From around the world: the popular and the best rated
+        settle(discover("movie", app.providers, p(popular, { with_original_language: WORLD }))),
+        settle(discover("tv", app.providers, p(popular, { with_original_language: WORLD }))),
+        settle(discover("movie", app.providers, p(best, { "vote_count.gte": 300, with_original_language: WORLD }))),
+        settle(discover("tv", app.providers, p(best, { "vote_count.gte": 100, with_original_language: WORLD }))),
       ]).then(function (lists) { return [].concat.apply([], lists); });
     });
   }
@@ -183,7 +192,7 @@
       // Nothing scored or opened yet: the service's best rated titles.
       return servicePool(app).then(function (pool) { return R.rank(pool, prof, {}).slice(0, 20); });
     }
-    return cached("home.rec." + app.id + "." + R.signature(ratings, history()), 6 * HOUR, function () {
+    return cached("home.rec2." + app.id + "." + R.signature(ratings, history()), 6 * HOUR, function () {
       return Promise.all([
         servicePool(app),
         genrePool(app, prof),
