@@ -26,7 +26,7 @@ What the TV shows when it turns on. Both are real captures from the TV.
 
 ## What it does
 
-- **Seven apps.** Netflix, YouTube, Prime Video, HBO Max, Paramount+, Apple TV and Peacock, four to a row. There are no ads, banners or sponsored rows. The apps take the left 65% of the screen with 230px tiles, centered under the clock. Prime Video also covers the Prime Video Channels you pay for through Amazon (BritBox here), since they play in the Prime Video app: add a channel's TMDB provider id to Prime Video's `providers`. Change the list in `launcher/apps.js`, and the matching app ids in `YOURS` in `tools/guard.py`.
+- **Seven apps.** Netflix, YouTube, Prime Video, HBO Max, Paramount+, Apple TV and Peacock, four to a row. There are no ads, banners or sponsored rows. The apps take the left 65% of the screen with 230px tiles, centered under the clock. Prime Video includes Amazon's US store and Prime Video Channels, not just titles included with Prime. Change the app list in `launcher/apps.js` and the matching app ids in `YOURS` in `tools/guard.py`.
 - **Three lists on the right.** The right 35% of the home screen shows one of three lists, each title with the service it's on. Press Up from the top of the list to reach the For you, Trending and Critics tabs, then Left and Right to switch; the launcher remembers the one you chose.
   - **We think you'd like (For you):** the strongest recommendations across all your services, from your scores (see [Recommendations](#recommendations)).
   - **Trending everywhere:** every service's new and trending titles merged into one list, most popular on TMDB first.
@@ -154,16 +154,16 @@ To check it all works, press Home on the remote. Within about a second the TV sh
 
 ## Using it
 
-**Search across streaming services.** Select **Search movies and series** beside Settings and enter a title. Select the movie or series name to preview it on the first listed service, or select a specific service. The launcher plays the selected title’s trailer on the left when available. On the right are its scores and similar titles available on that same service. Selecting a similar title previews it; Back retraces your previews and returns to the same search result.
+**Search across streaming services.** Select the magnifying glass in the top-left corner, or press Up from the top row of apps, then OK. Enter a title and select its name to preview it on the first listed service, or select a specific service. The launcher plays the selected title’s trailer on the left when available. On the right are its scores and similar titles available on that same service. Selecting a similar title previews it; Back retraces your previews and returns to the same search result.
 
 Choose **Open [service]** below the trailer when you want to watch. Only this step opens the streaming app and adds the title to Continue watching. It opens the app, not the title’s playback page. **More matches** checks the next page of search results.
 
-Availability comes from TMDB's US subscription listings for the providers in `launcher/apps.js`. Rentals and purchases are excluded. BritBox through Amazon appears under Prime Video. YouTube is not searched.
+Availability comes from TMDB's US listings. Search and recommendations include Prime subscriptions, Prime Video Channels, free titles and movies or series sold or rented by Amazon. Search labels paid store offers **Rent**, **Buy**, or **Rent or buy**. Opening the app does not make a purchase. Other services remain subscription-only; YouTube is not searched.
 
 | Button | On the home screen | On a browse screen |
 |---|---|---|
 | Left and Right | Move between apps. Right from the end of a row goes to the list on the right, Left comes back. On the list tabs, switch between For you, Trending and Critics | Move along a row |
-| Up and Down | Move between the app tiles and the Search and Settings row, or scroll the picks. Up from the first pick reaches the list tabs | Move between rows. Up from the top row reaches the Scores and About tabs |
+| Up and Down | Move between Search above the tiles, the app rows and Settings below them, or scroll the picks. Up from the first pick reaches the list tabs | Move between rows. Up from the top row reaches the Scores and About tabs |
 | OK | Open the app's browse screen (YouTube opens directly), or open a pick in its app | Open the title in its app |
 | Hold OK | Score the highlighted pick, 1 to 10 in half points | Score the title, 1 to 10 in half points |
 | Back | Close a pick's preview | Return to the home screen |

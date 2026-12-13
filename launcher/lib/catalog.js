@@ -1,5 +1,5 @@
 // Titles, trailers and scores. TMDB supplies what is streaming on each service
-// (US, subscription only), artwork and trailers; MDBList supplies the scores.
+// (US subscriptions, plus Amazon store and channel offers), artwork and trailers; MDBList supplies the scores.
 // Without keys (desktop preview, smoke tests) it serves built-in sample titles.
 (function () {
   "use strict";
@@ -67,17 +67,39 @@
     return out;
   }
 
-  function discover(type, providers, extra) {
+  function catalogKey(app) { return app.amazonOffers ? app.id + ".all" : app.id; }
+
+  function amazonChannel(p) { return /amazon channel\s*$/i.test(p.provider_name); }
+
+  // All concurrent Amazon shelves share one directory lookup per media type.
+  var loadingProviders = {};
+  function discoveryProviders(type, app) {
+    if (!app.amazonOffers) return Promise.resolve(app.providers.join("|"));
+    if (!loadingProviders[type]) {
+      loadingProviders[type] = cached("home.amazonProviders." + type, DAY, function () {
+        return tmdb("/watch/providers/" + type, { watch_region: "US" }).then(function (d) {
+          var ids = new Set(app.providers);
+          d.results.forEach(function (p) { if (amazonChannel(p)) ids.add(p.provider_id); });
+          return Array.from(ids).join("|");
+        });
+      }).finally(function () { delete loadingProviders[type]; });
+    }
+    return loadingProviders[type];
+  }
+
+  function discover(type, app, extra) {
     var params = {
       watch_region: "US",
-      with_watch_providers: providers.join("|"),
-      with_watch_monetization_types: "flatrate",
       include_adult: "false",
       language: "en-US",
     };
     Object.keys(extra).forEach(function (k) { params[k] = extra[k]; });
-    return tmdb("/discover/" + type, params).then(function (d) {
-      return d.results.filter(function (r) { return r.backdrop_path; }).map(function (r) { return toTitle(r, type); });
+    if (!app.amazonOffers) params.with_watch_monetization_types = "flatrate";
+    return discoveryProviders(type, app).then(function (providers) {
+      params.with_watch_providers = providers;
+      return tmdb("/discover/" + type, params);
+    }).then(function (d) {
+      return d.results.map(function (r) { return toTitle(r, type); });
     });
   }
 
@@ -85,14 +107,14 @@
 
   function newAndTrending(app) {
     if (!live) return Promise.resolve(Home.samples.slice(0, 10));
-    return cached("home.new2." + app.id, 6 * HOUR, function () {
+    return cached("home.new2." + catalogKey(app), 6 * HOUR, function () {
       return Promise.all([
-        discover("movie", app.providers, {
+        discover("movie", app, {
           sort_by: "popularity.desc",
           "primary_release_date.gte": isoDaysAgo(365),
           "vote_count.gte": 20,
         }),
-        discover("tv", app.providers, {
+        discover("tv", app, {
           sort_by: "popularity.desc",
           "first_air_date.gte": isoDaysAgo(365), // series that premiered this past year
           "vote_count.gte": 20,
@@ -120,7 +142,7 @@
   function settle(promise) { return promise.catch(function () { return []; }); }
 
   function servicePool(app) {
-    return cached("home.pool2." + app.id, 12 * HOUR, function () {
+    return cached("home.pool2." + catalogKey(app), 12 * HOUR, function () {
       var popular = { sort_by: "popularity.desc", "vote_count.gte": 100 };
       var best = { sort_by: "vote_average.desc" };
       function p(base, extra) {
@@ -128,17 +150,17 @@
         return o;
       }
       return Promise.all([
-        settle(discover("movie", app.providers, popular)),
-        settle(discover("movie", app.providers, p(popular, { page: 2 }))),
-        settle(discover("movie", app.providers, p(best, { "vote_count.gte": 1000 }))),
-        settle(discover("tv", app.providers, popular)),
-        settle(discover("tv", app.providers, p(popular, { page: 2 }))),
-        settle(discover("tv", app.providers, p(best, { "vote_count.gte": 300 }))),
+        settle(discover("movie", app, popular)),
+        settle(discover("movie", app, p(popular, { page: 2 }))),
+        settle(discover("movie", app, p(best, { "vote_count.gte": 1000 }))),
+        settle(discover("tv", app, popular)),
+        settle(discover("tv", app, p(popular, { page: 2 }))),
+        settle(discover("tv", app, p(best, { "vote_count.gte": 300 }))),
         // From around the world: the popular and the best rated
-        settle(discover("movie", app.providers, p(popular, { with_original_language: WORLD }))),
-        settle(discover("tv", app.providers, p(popular, { with_original_language: WORLD }))),
-        settle(discover("movie", app.providers, p(best, { "vote_count.gte": 300, with_original_language: WORLD }))),
-        settle(discover("tv", app.providers, p(best, { "vote_count.gte": 100, with_original_language: WORLD }))),
+        settle(discover("movie", app, p(popular, { with_original_language: WORLD }))),
+        settle(discover("tv", app, p(popular, { with_original_language: WORLD }))),
+        settle(discover("movie", app, p(best, { "vote_count.gte": 300, with_original_language: WORLD }))),
+        settle(discover("tv", app, p(best, { "vote_count.gte": 100, with_original_language: WORLD }))),
       ]).then(function (lists) { return [].concat.apply([], lists); });
     });
   }
@@ -151,11 +173,11 @@
       .slice(0, 3);
     if (!top.length) return Promise.resolve([]);
     var tv = top.map(function (g) { return TV_GENRE_FOR[g] || g; });
-    return cached("home.gpool." + app.id + "." + top.join(","), 12 * HOUR, function () {
+    return cached("home.gpool." + catalogKey(app) + "." + top.join(","), 12 * HOUR, function () {
       var base = { sort_by: "vote_average.desc", "vote_count.gte": 200 };
       return Promise.all([
-        settle(discover("movie", app.providers, { sort_by: base.sort_by, "vote_count.gte": 200, with_genres: top.join("|") })),
-        settle(discover("tv", app.providers, { sort_by: base.sort_by, "vote_count.gte": 200, with_genres: tv.join("|") })),
+        settle(discover("movie", app, { sort_by: base.sort_by, "vote_count.gte": 200, with_genres: top.join("|") })),
+        settle(discover("tv", app, { sort_by: base.sort_by, "vote_count.gte": 200, with_genres: tv.join("|") })),
       ]).then(function (lists) { return lists[0].concat(lists[1]); });
     });
   }
@@ -175,20 +197,35 @@
   }
 
   function availability(title) {
-    return cached("home.avail." + title.key, 7 * DAY, function () {
+    return cached("home.offers." + title.key, DAY, function () {
       return tmdb("/" + title.type + "/" + title.id + "/watch/providers").then(function (d) {
-        var us = (d.results && d.results.US && d.results.US.flatrate) || [];
-        return { ids: us.map(function (x) { return x.provider_id; }) };
+        var us = d.results.US || {};
+        var offers = {};
+        ["flatrate", "ads", "free", "rent", "buy"].forEach(function (kind) {
+          if (us[kind]) offers[kind] = us[kind].map(function (p) {
+            return amazonChannel(p) ? "amazon-channel" : p.provider_id;
+          });
+        });
+        return offers;
       });
     });
   }
 
-  function includesService(a, app) {
-    return app.providers.some(function (p) { return a.ids.indexOf(p) >= 0; });
+  function access(offers, app) {
+    function has(kind) {
+      return offers[kind] && offers[kind].some(function (id) { return app.providers.indexOf(id) >= 0; });
+    }
+    if (has("flatrate")) return "Subscription";
+    if (!app.amazonOffers) return null;
+    if (has("free")) return "Free";
+    if (has("ads")) return "Free with ads";
+    if (offers.flatrate && offers.flatrate.indexOf("amazon-channel") >= 0) return "Add-on channel";
+    var buy = has("buy");
+    return has("rent") ? (buy ? "Rent or buy" : "Rent") : buy ? "Buy" : null;
   }
 
   function onService(title, app) {
-    return availability(title).then(function (a) { return includesService(a, app); });
+    return availability(title).then(function (a) { return Boolean(access(a, app)); });
   }
 
   function search(query, page) {
@@ -206,8 +243,13 @@
       return inTurn(titles, 4, function (r) {
         var title = toTitle(r, r.media_type);
         return availability(title).then(function (a) {
-          var services = apps.filter(function (app) { return includesService(a, app); });
-          return services.length ? { title: title, apps: services } : null;
+          var labels = {};
+          var services = apps.filter(function (app) {
+            var offer = access(a, app);
+            if (offer && offer !== "Subscription") labels[app.id] = offer;
+            return Boolean(offer);
+          });
+          return services.length ? { title: title, apps: services, labels: labels } : null;
         });
       }).then(function (items) { return { matches: items.filter(Boolean), more: page < Math.min(500, d.total_pages) }; });
     });
@@ -231,8 +273,8 @@
         var matches = items.filter(Boolean);
         if (matches.length || !title.genres.length) return matches.slice(0, 8);
         // TMDB's direct recommendations can all be on other services. Fall
-        // back to the same format and genres, still requiring this subscription.
-        return discover(title.type, app.providers, {
+        // back to the same format and genres, still requiring this service.
+        return discover(title.type, app, {
           with_genres: title.genres.slice(0, 2).join(","), sort_by: "popularity.desc",
         }).then(function (list) { return list.filter(function (t) { return t.key !== title.key; }).slice(0, 8); });
       });
@@ -247,7 +289,7 @@
       // Nothing scored or opened yet: the service's best rated titles.
       return servicePool(app).then(function (pool) { return R.rank(pool, prof, {}).slice(0, 20); });
     }
-    return cached("home.rec2." + app.id + "." + R.signature(ratings, history()), 6 * HOUR, function () {
+    return cached("home.rec2." + catalogKey(app) + "." + R.signature(ratings, history()), 6 * HOUR, function () {
       return Promise.all([
         servicePool(app),
         genrePool(app, prof),
@@ -360,8 +402,8 @@
     if (!live) return Promise.resolve(Home.samples.map(function (t, i) { return { title: t, app: apps[i % apps.length] }; }));
     return Promise.all(apps.map(function (app) {
       return Promise.all([
-        settle(discover("movie", app.providers, { sort_by: "vote_average.desc", "vote_count.gte": 1500 })),
-        settle(discover("tv", app.providers, { sort_by: "vote_average.desc", "vote_count.gte": 400 })),
+        settle(discover("movie", app, { sort_by: "vote_average.desc", "vote_count.gte": 1500 })),
+        settle(discover("tv", app, { sort_by: "vote_average.desc", "vote_count.gte": 400 })),
       ]).then(function (both) {
         return interleave(both[0].slice(0, CRITICS_PER_SERVICE), both[1].slice(0, CRITICS_PER_SERVICE), 99)
           .map(function (t) { return { title: t, app: app }; });
@@ -393,7 +435,7 @@
       });
     };
     var apps = servicesWithTitles();
-    var load = live ? cached("home.critics." + apps.map(function (a) { return a.id; }).join(","), 3 * DAY, build) : build();
+    var load = live ? cached("home.critics." + apps.map(catalogKey).join(","), 3 * DAY, build) : build();
     return load.then(function (list) {
       var byId = {};
       apps.forEach(function (a) { byId[a.id] = a; });

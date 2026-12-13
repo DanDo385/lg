@@ -60,8 +60,10 @@
         row.appendChild(Home.el("span", "search-meta", [title.type === "tv" ? "Series" : "Movie", title.year].filter(Boolean).join(" · ")));
         var services = Home.el("div", "search-services");
         match.apps.forEach(function (app) {
-          var b = Home.el("button", "utility", app.name);
-          b.setAttribute("aria-label", "Preview " + title.title + " on " + app.name);
+          var offer = match.labels && match.labels[app.id];
+          var label = offer ? app.name + " · " + offer : app.name;
+          var b = Home.el("button", "utility", label);
+          b.setAttribute("aria-label", "Preview " + title.title + " on " + label);
           b.onclick = function () { preview(app, b); };
           if (!first) first = b;
           services.appendChild(b);
@@ -73,7 +75,7 @@
       self.more.textContent = "More matches";
       self.more.hidden = !data.more;
       self.note.textContent = self.results.childElementCount ? "Choose a title or service to preview." :
-        data.more ? "No subscription matches on this page. Try More matches." : "No matches on your services.";
+        data.more ? "No matches on your services on this page. Try More matches." : "No matches on your services.";
       if (document.activeElement === self.note) (first || (data.more ? self.more : self.field)).focus();
     }, function () {
       if (token !== self.token) return;

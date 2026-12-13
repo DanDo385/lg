@@ -123,7 +123,9 @@ try {
     const data = url.pathname.endsWith("/search/multi") ?
       { total_pages: 2, results: url.searchParams.get("query") !== "Station 19" ? [] :
         url.searchParams.get("page") === "1" ? [movie, { media_type: "person", id: 3 }, series] :
-        [{ ...movie, id: 72, title: "Station 19: Extras" }] } :
+        [{ ...movie, id: 72 }, { ...movie, id: 73, title: "Rental movie" },
+         { ...series, id: 74, name: "Purchase series" }, { ...movie, id: 75, title: "Store movie" },
+         { ...series, id: 76, name: "Channel series" }] } :
       url.pathname.endsWith("/recommendations") ? { results: [
         { ...movie, id: 77, title: "Another movie", backdrop_path: "/fixture.jpg" },
         { ...movie, id: 72, title: "Rent only", backdrop_path: "/fixture.jpg" },
@@ -131,10 +133,19 @@ try {
       url.pathname.endsWith("/videos") ? { results: url.pathname.startsWith("/3/movie/71/") ?
         [{ site: "YouTube", type: "Trailer", official: true, key: "station0019" }] : [] } :
       { results: { US: url.pathname.includes("/72/") ? { rent: [{ provider_id: 8 }] } :
+        url.pathname.includes("/73/") ? { rent: [{ provider_id: 10 }] } :
+        url.pathname.includes("/74/") ? { buy: [{ provider_id: 10 }] } :
+        url.pathname.includes("/75/") ? { rent: [{ provider_id: 10 }], buy: [{ provider_id: 10 }] } :
+        url.pathname.includes("/76/") ? { flatrate: [{ provider_id: 528, provider_name: "AMC+ Amazon Channel" }] } :
         { flatrate: (url.pathname.includes("/tv/") ? [386] : [8, 197]).map(provider_id => ({ provider_id })) } } };
     req.respond({ status: 200, contentType: "application/json", headers, body: JSON.stringify(data) });
   });
-  await press("ArrowDown", 2);
+  await press("ArrowUp");
+  check("Up reaches the top-left search icon without overlapping the clock", await page.$eval("#open-search", n => {
+    const b = n.getBoundingClientRect(), clock = document.querySelector(".clock").getBoundingClientRect();
+    return n.classList.contains("is-focused") && n.getAttribute("aria-label").includes("Search") &&
+      b.top <= clock.top + 2 && b.right < clock.left && !!n.querySelector("svg");
+  }));
   await press("Enter");
   await page.keyboard.type("Station 190");
   await press("Backspace");
@@ -181,10 +192,17 @@ try {
   await press("ArrowDown", 2);
   await press("Enter");
   await page.waitForFunction(() => document.getElementById("search-note").textContent.startsWith("Choose"));
-  check("rent-only matches stay out and paging ends", (await page.$$(".search-match")).length === 2 && !(await visible("#search-more")));
+  check("Amazon rentals, purchases and channels appear once; other services' rentals stay out",
+    (await page.$$eval(".search-match", ns => ns.slice(2).map(n =>
+      [n.querySelector(".search-title").textContent, n.querySelector(".search-services").textContent].join(":")).join("|"))) ===
+      "Rental movie:Prime Video · Rent|Purchase series:Prime Video · Buy|Store movie:Prime Video · Rent or buy|Channel series:Prime Video · Add-on channel" &&
+    !(await visible("#search-more")));
   await shot("1a-search");
   await press("Escape");
-  await press("ArrowUp", 2);
+  await page.click("#open-search");
+  check("clicking the magnifier opens search for typing", await page.$eval("#search-query", n => n === document.activeElement));
+  await press("Escape");
+  await press("ArrowDown");
 
   // ---- top picks: scroll, preview, score ----
   await press("ArrowRight", 4);

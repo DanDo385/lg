@@ -7,7 +7,7 @@
   var Home = window.Home;
   var el = Home.el;
   var COLUMNS = 4;
-  var FOCUS_KEY = "home.focus";
+  var FOCUS_KEY = "home.focus.v2"; // search is now row zero, above the tiles
   var LIST_KEY = "home.list";  // which list on the right you chose last
   var PICKS = 30;             // how many picks the list holds
   var PREVIEW_DELAY = 2000;   // ms on a pick before its preview takes over the left side
@@ -59,7 +59,7 @@
     this.renderTabs();
     this.tick();
     var saved = Home.store.get(FOCUS_KEY);
-    if (!saved || !this.focus.focus(saved.row, saved.col)) this.focus.focus(0, 0);
+    if (!saved || !this.focus.focus(saved.row, saved.col)) this.focus.focus(1, 0);
     this.setHints();
     this.loadPicks();
   }
@@ -90,8 +90,7 @@
       utilList.appendChild(li);
       return { node: li, data: u };
     });
-    var searchBar = document.getElementById("open-search");
-    utilRow.unshift({ node: searchBar, data: null });
+    rows.unshift([{ node: document.getElementById("open-search"), data: null }]);
     rows.push(utilRow);
 
     this.focus.setRows(rows);

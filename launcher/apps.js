@@ -2,12 +2,11 @@
 // An app with `providers` opens a browse screen first; the numbers are TMDB's
 // watch-provider ids for the US, used to find titles streaming on that service.
 // An app without `providers` (YouTube) opens directly. Prime Video Channels play in
-// the Prime Video app, so a channel you subscribe to through Amazon is listed there
-// (BritBox Amazon Channel is TMDB's 197).
+// the Prime Video app. Its catalog also includes the Amazon store and ad-supported offers.
 window.HOME_APPS = [
   { id: "netflix", name: "Netflix", icon: "icons/netflix.png", providers: [8] },
   { id: "youtube.leanback.v4", name: "YouTube", icon: "icons/youtube.png" },
-  { id: "amazon", name: "Prime Video", icon: "icons/prime-video.png", providers: [9, 197] }, // Prime Video + BritBox channel
+  { id: "amazon", name: "Prime Video", icon: "icons/prime-video.png", providers: [9, 10, 613, 2100, 197], amazonOffers: true },
   { id: "com.wbd.stream", name: "HBO Max", icon: "icons/hbo-max.png", providers: [1899] },
   { id: "com.cbs-all-access.webapp.prod", name: "Paramount+", icon: "icons/paramount-plus.png", providers: [2303, 2616] },
   { id: "com.apple.appletv", name: "Apple TV", icon: "icons/apple-tv.png", providers: [350] },
