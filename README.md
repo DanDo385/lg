@@ -154,10 +154,14 @@ To check it all works, press Home on the remote. Within about a second the TV sh
 
 ## Using it
 
+**Search across streaming services.** On the home screen, select **Search movies and series** beside Settings. Enter a title with the TV keyboard and submit the search. Each match shows the year, whether it is a movie or series, and the services that carry it. Use Up and Down to move between titles, Left and Right to choose a service, and OK to open that app. This opens the app, not the title's playback page. **More matches** checks the next page; Back returns home.
+
+Availability comes from TMDB's US subscription listings for the providers in `launcher/apps.js`. Rentals and purchases are excluded. BritBox through Amazon appears under Prime Video. YouTube is not searched.
+
 | Button | On the home screen | On a browse screen |
 |---|---|---|
 | Left and Right | Move between apps. Right from the end of a row goes to the list on the right, Left comes back. On the list tabs, switch between For you, Trending and Critics | Move along a row |
-| Up and Down | Move between the apps and Settings, or scroll the list. Up from its top reaches the list tabs | Move between rows. Up from the top row reaches the Scores and About tabs |
+| Up and Down | Move between the app tiles and the Search and Settings row, or scroll the picks. Up from the first pick reaches the list tabs | Move between rows. Up from the top row reaches the Scores and About tabs |
 | OK | Open the app's browse screen (YouTube opens directly), or open a pick in its app | Open the title in its app |
 | Hold OK | Score the highlighted pick, 1 to 10 in half points | Score the title, 1 to 10 in half points |
 | Back | Close a pick's preview | Return to the home screen |
