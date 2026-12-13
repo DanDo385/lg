@@ -20,7 +20,7 @@
       </section>
 
       <nav class="utilities" aria-label="System">
-        <ul id="utilities"></ul>
+        <ul id="utilities"><li><button class="search-bar" id="open-search" type="button">Search movies and series</button></li></ul>
       </nav>
     </div>
 
@@ -34,6 +34,19 @@
       <div class="picks-window"><ul class="picks-list" id="picks-list"></ul></div>
       <p class="picks-hint" id="picks-hint"></p>
     </aside>
+  </main>
+
+  <main class="title-search" id="search" aria-labelledby="search-heading" hidden>
+    <h1 id="search-heading">Search your services</h1>
+    <form role="search">
+      <input type="text" id="search-query" aria-label="Movie or series title" placeholder="Movie or series title" enterkeyhint="search" autocomplete="off">
+      <button class="utility" type="submit">Search</button>
+    </form>
+    <p id="search-note" role="status" tabindex="-1"></p>
+    <div class="search-scroll">
+      <ul id="search-results"></ul>
+      <button class="utility" id="search-more" hidden></button>
+    </div>
   </main>
 
   <main class="browse" id="browse" hidden>
@@ -104,6 +117,7 @@
   <script src="lib/focus.js"></script>
   <script src="screens/home.js"></script>
   <script src="screens/browse.js"></script>
+  <script src="screens/search.js"></script>
   <script src="screens/rate.js"></script>
   <script src="app.js"></script>
 </body>

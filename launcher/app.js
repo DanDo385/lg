@@ -20,6 +20,8 @@
 
     goHome: function () { this.show(home); },
 
+    openSearch: function () { this.show(search); },
+
     status: function (text, hideAfter) { showStatus(text, hideAfter); },
 
     openBrowse: function (app) {
@@ -81,6 +83,7 @@
 
   var home = new Home.HomeScreen(router);
   var browse = new Home.BrowseScreen(router);
+  var search = new Home.SearchScreen(router);
   var sheet = new Home.RateSheet();
   router.show(home);
 
@@ -95,6 +98,9 @@
   var okHeld = false;
   document.addEventListener("keydown", function (e) {
     var k = KEYS[e.keyCode];
+    // Leave native text editing and form submission to the TV keyboard.
+    if (!sheet.open && e.target === search.field &&
+        (e.isComposing || (e.keyCode !== 461 && e.keyCode !== 27 && k !== "down"))) return;
     var isNumber = e.keyCode >= 48 && e.keyCode <= 57; // 1-9, and 0 for 10, on the score sheet
     if (!k && !isNumber) return;
     e.preventDefault();

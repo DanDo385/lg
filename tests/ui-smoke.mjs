@@ -37,7 +37,7 @@ await new Promise((resolve, reject) => {
 });
 
 // ---------- static server for launcher/ with a test config.js ----------
-const testConfig = `window.HOME_KEYS = {tmdb: "", mdblist: ""};
+const testConfig = `window.HOME_KEYS = {tmdb: "search-test", mdblist: ""};
 window.HOME_RATINGS = {url: "http://127.0.0.1:${ratingsPort}", token: "${TOKEN}"};`;
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2" };
 const web = http.createServer((req, res) => {
@@ -104,6 +104,44 @@ try {
   const picks = await page.$$eval("#picks-list .pick", (ns) => ns.map((n) => [n.querySelector(".pick-title").textContent, n.querySelector(".pick-service").textContent]));
   check("top picks list titles with their service", picks.length >= 5 && picks.every(([t, s]) => t && s), JSON.stringify(picks.slice(0, 3)));
   await shot("1-home");
+
+  // Search uses TMDB independently of MDBList. Exercise the real search and
+  // provider mapping against fixed responses rather than changing catalogs.
+  await page.setRequestInterception(true);
+  page.on("request", (req) => {
+    const url = new URL(req.url());
+    if (url.hostname !== "api.themoviedb.org") { req.continue(); return; }
+    const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization" };
+    const movie = { id: 71, media_type: "movie", title: "Station 19", release_date: "2010-01-01" };
+    const series = { id: 71, media_type: "tv", name: "Station 19", first_air_date: "2018-01-01" };
+    const data = url.pathname.endsWith("/search/multi") ?
+      { total_pages: 2, results: url.searchParams.get("query") !== "Station 19" ? [] :
+        url.searchParams.get("page") === "1" ? [movie, { media_type: "person", id: 3 }, series] :
+        [{ ...movie, id: 72, title: "Station 19: Extras" }] } :
+      { results: { US: url.pathname.includes("/72/") ? { rent: [{ provider_id: 8 }] } :
+        { flatrate: (url.pathname.includes("/tv/") ? [386] : [8, 197]).map(provider_id => ({ provider_id })) } } };
+    req.respond({ status: 200, contentType: "application/json", headers, body: JSON.stringify(data) });
+  });
+  await press("ArrowDown", 2);
+  await press("Enter");
+  await page.keyboard.type("Station 190");
+  await press("Backspace");
+  await press("Enter");
+  await page.waitForSelector(".search-match button:focus");
+  check("search finds both formats and maps all matching services (including BritBox)",
+    (await page.$$eval(".search-match", ns => ns.map(n => [...n.querySelectorAll("strong, span, button")]
+      .map(el => el.textContent).join("/")).join("|"))) ===
+      "Station 19/Movie · 2010/Netflix/Prime Video|Station 19/Series · 2018/Peacock");
+  await press("ArrowRight");
+  await press("Enter");
+  check("OK opens the chosen service", (await text("#status")).includes("opens Prime Video"));
+  await press("ArrowDown", 2);
+  await press("Enter");
+  await page.waitForFunction(() => document.getElementById("search-note").textContent.startsWith("Choose"));
+  check("rent-only matches stay out and paging ends", (await page.$$(".search-match")).length === 2 && !(await visible("#search-more")));
+  await shot("1a-search");
+  await press("Escape");
+  await press("ArrowUp", 2);
 
   // ---- top picks: scroll, preview, score ----
   await press("ArrowRight", 4);

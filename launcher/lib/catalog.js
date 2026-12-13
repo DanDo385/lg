@@ -174,14 +174,42 @@
     });
   }
 
-  function onService(title, app) {
+  function availability(title) {
     return cached("home.avail." + title.key, 7 * DAY, function () {
       return tmdb("/" + title.type + "/" + title.id + "/watch/providers").then(function (d) {
         var us = (d.results && d.results.US && d.results.US.flatrate) || [];
         return { ids: us.map(function (x) { return x.provider_id; }) };
       });
-    }).then(function (a) {
-      return app.providers.some(function (p) { return a.ids.indexOf(p) >= 0; });
+    });
+  }
+
+  function includesService(a, app) {
+    return app.providers.some(function (p) { return a.ids.indexOf(p) >= 0; });
+  }
+
+  function onService(title, app) {
+    return availability(title).then(function (a) { return includesService(a, app); });
+  }
+
+  function search(query, page) {
+    var apps = servicesWithTitles();
+    if (!keys.tmdb) {
+      var matches = [];
+      Home.samples.forEach(function (title, i) {
+        if (title.title.toLowerCase().indexOf(query.toLowerCase()) !== -1)
+          matches.push({ title: title, apps: [apps[i % apps.length]] });
+      });
+      return Promise.resolve({ matches: matches, more: false });
+    }
+    return tmdb("/search/multi", { query: query, include_adult: false, language: "en-US", page: page }).then(function (d) {
+      var titles = d.results.filter(function (r) { return r.media_type === "movie" || r.media_type === "tv"; });
+      return inTurn(titles, 4, function (r) {
+        var title = toTitle(r, r.media_type);
+        return availability(title).then(function (a) {
+          var services = apps.filter(function (app) { return includesService(a, app); });
+          return services.length ? { title: title, apps: services } : null;
+        });
+      }).then(function (items) { return { matches: items.filter(Boolean), more: page < Math.min(500, d.total_pages) }; });
     });
   }
 
@@ -416,6 +444,7 @@
       { id: "recommended", name: "We think you'd like", load: recommended },
     ],
     topPicks: topPicks,
+    search: search,
     // The home screen's lists on the right, in tab order.
     lists: [
       { id: "foryou", tab: "For you", name: "We think you'd like", load: topPicks,

@@ -90,7 +90,9 @@
       utilList.appendChild(li);
       return { node: li, data: u };
     });
-    if (utilRow.length) rows.push(utilRow);
+    var searchBar = document.getElementById("open-search");
+    utilRow.unshift({ node: searchBar, data: null });
+    rows.push(utilRow);
 
     this.focus.setRows(rows);
 
@@ -378,7 +380,8 @@
     var item = this.focus.current();
     if (!item) return;
     var app = item.data;
-    if (app.providers) this.router.openBrowse(app);
+    if (!app) this.router.openSearch();
+    else if (app.providers) this.router.openBrowse(app);
     else this.router.openApp(app);
   };
 
