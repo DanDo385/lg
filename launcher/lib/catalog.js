@@ -213,6 +213,32 @@
     });
   }
 
+  // A title preview is scoped to one service, not to your ratings profile.
+  function related(title, app) {
+    if (!keys.tmdb) return Promise.resolve(Home.samples.filter(function (t) {
+      return t.type === title.type && t.key !== title.key;
+    }));
+    return similarTo(title).then(function (candidates) {
+      var seen = new Set([title.key]);
+      var unique = candidates.filter(function (t) {
+        if (seen.has(t.key)) return false;
+        seen.add(t.key);
+        return true;
+      }).slice(0, 16);
+      return inTurn(unique, 4, function (t) {
+        return onService(t, app).then(function (yes) { return yes ? t : null; });
+      }).then(function (items) {
+        var matches = items.filter(Boolean);
+        if (matches.length || !title.genres.length) return matches.slice(0, 8);
+        // TMDB's direct recommendations can all be on other services. Fall
+        // back to the same format and genres, still requiring this subscription.
+        return discover(title.type, app.providers, {
+          with_genres: title.genres.slice(0, 2).join(","), sort_by: "popularity.desc",
+        }).then(function (list) { return list.filter(function (t) { return t.key !== title.key; }).slice(0, 8); });
+      });
+    });
+  }
+
   function recommended(app) {
     var ratings = Home.ratings.all();
     var prof = R.profile(ratings, history());
@@ -379,7 +405,7 @@
   // ---------- per-title details ----------
 
   function trailer(title) {
-    if (!live) return Promise.resolve(null);
+    if (!keys.tmdb || String(title.id).indexOf("sample") === 0) return Promise.resolve(null);
     return cached("home.trailer." + title.key, 7 * DAY, function () {
       return tmdb("/" + title.type + "/" + title.id + "/videos", { language: "en-US" }).then(function (d) {
         var yt = d.results.filter(function (v) { return v.site === "YouTube"; });
@@ -392,7 +418,8 @@
 
   // Scores as whole numbers on their own scales; null where a source has none.
   function scores(title) {
-    if (!live) return Promise.resolve(Home.sampleScores(title));
+    if (String(title.id).indexOf("sample") === 0) return Promise.resolve(Home.sampleScores(title));
+    if (!keys.mdblist) return Promise.resolve({});
     return cached("home.scores." + title.key, DAY, function () {
       var kind = title.type === "tv" ? "show" : "movie";
       var url = "https://api.mdblist.com/tmdb/" + kind + "/" + title.id + "?apikey=" + encodeURIComponent(keys.mdblist);
@@ -445,6 +472,7 @@
     ],
     topPicks: topPicks,
     search: search,
+    related: related,
     // The home screen's lists on the right, in tab order.
     lists: [
       { id: "foryou", tab: "For you", name: "We think you'd like", load: topPicks,

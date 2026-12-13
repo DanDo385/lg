@@ -99,7 +99,9 @@
     // Magic Remote pointer: hovering focuses, clicking opens.
     rows.forEach(function (row, r) {
       row.forEach(function (item, c) {
-        item.node.addEventListener("mouseenter", function () {
+        // A preview can reveal a tile underneath a stationary pointer. Only
+        // actual pointer movement should take focus away from the D-pad.
+        item.node.addEventListener("mousemove", function () {
           if (self.router.screen !== self) return;
           self.toApps();
           self.focus.focus(r, c);
@@ -117,7 +119,7 @@
     this.tabNodes = this.lists.map(function (l, i) {
       var t = el("span", "picks-tab", l.tab);
       t.setAttribute("role", "tab");
-      t.addEventListener("mouseenter", function () { if (self.router.screen === self) self.toTabs(); });
+      t.addEventListener("mousemove", function () { if (self.router.screen === self) self.toTabs(); });
       t.addEventListener("click", function () { self.toTabs(); self.switchList(i); });
       self.picksTabs.appendChild(t);
       return t;
@@ -218,8 +220,8 @@
       }
       text.appendChild(service);
       li.appendChild(text);
-      li.addEventListener("mouseenter", function () {
-        if (self.router.screen === self) self.toPicks(i);
+      li.addEventListener("mousemove", function () {
+        if (self.router.screen === self && (self.zone !== "picks" || self.pick !== i)) self.toPicks(i);
       });
       li.addEventListener("click", function () { self.toPicks(i); self.watch(); });
       self.picksList.appendChild(li);

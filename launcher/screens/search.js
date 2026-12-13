@@ -22,20 +22,18 @@
 
   SearchScreen.prototype.reset = function () {
     this.token++;
+    this.selected = null;
     this.results.textContent = "";
     this.more.hidden = true;
     this.note.textContent = "Enter a title, then press Search.";
   };
 
   SearchScreen.prototype.show = function () {
-    this.field.value = "";
-    this.reset();
     this.node.hidden = false;
-    this.field.focus();
+    (this.selected || this.field).focus();
   };
 
   SearchScreen.prototype.hide = function () {
-    this.token++;
     this.node.hidden = true;
   };
 
@@ -52,13 +50,19 @@
       data.matches.forEach(function (match) {
         var title = match.title;
         var row = Home.el("li", "search-match");
-        row.appendChild(Home.el("strong", "", title.title));
+        var name = Home.el("button", "search-title", title.title);
+        name.onclick = function () { preview(match.apps[0], name); };
+        row.appendChild(name);
+        function preview(app, button) {
+          self.selected = button;
+          self.router.openTitle(app, title);
+        }
         row.appendChild(Home.el("span", "search-meta", [title.type === "tv" ? "Series" : "Movie", title.year].filter(Boolean).join(" · ")));
         var services = Home.el("div", "search-services");
         match.apps.forEach(function (app) {
           var b = Home.el("button", "utility", app.name);
-          b.setAttribute("aria-label", "Open " + app.name + " for " + title.title);
-          b.onclick = function () { Home.catalog.remember(title, app); self.router.watch(app, title); };
+          b.setAttribute("aria-label", "Preview " + title.title + " on " + app.name);
+          b.onclick = function () { preview(app, b); };
           if (!first) first = b;
           services.appendChild(b);
         });
@@ -68,7 +72,7 @@
       self.page = page + 1;
       self.more.textContent = "More matches";
       self.more.hidden = !data.more;
-      self.note.textContent = self.results.childElementCount ? "Choose a service to open it." :
+      self.note.textContent = self.results.childElementCount ? "Choose a title or service to preview." :
         data.more ? "No subscription matches on this page. Try More matches." : "No matches on your services.";
       if (document.activeElement === self.note) (first || (data.more ? self.more : self.field)).focus();
     }, function () {
@@ -88,7 +92,9 @@
     if (k === "ok") { if (a.tagName === "BUTTON") a.click(); else this.field.focus(); return; }
     if (k === "right" || k === "left") {
       var next = k === "right" ? a.nextElementSibling : a.previousElementSibling;
-      if (next && next.tagName === "BUTTON") next.focus();
+      if (a.classList.contains("search-title") && k === "right") a.parentNode.querySelector(".search-services button").focus();
+      else if (next && next.tagName === "BUTTON") next.focus();
+      else if (k === "left" && a.parentNode.classList.contains("search-services")) a.closest("li").firstChild.focus();
       return;
     }
     if (k !== "down" && k !== "up") return;

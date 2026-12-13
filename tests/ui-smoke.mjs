@@ -110,6 +110,12 @@ try {
   await page.setRequestInterception(true);
   page.on("request", (req) => {
     const url = new URL(req.url());
+    if (url.hostname === "www.youtube-nocookie.com" && url.pathname === "/embed/station0019") {
+      req.respond({ status: 200, contentType: "text/html", body: "<title>Trailer player fixture</title>" }); return;
+    }
+    if (url.hostname === "image.tmdb.org" && url.pathname.endsWith("/fixture.jpg")) {
+      req.respond({ status: 204 }); return;
+    }
     if (url.hostname !== "api.themoviedb.org") { req.continue(); return; }
     const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization" };
     const movie = { id: 71, media_type: "movie", title: "Station 19", release_date: "2010-01-01" };
@@ -118,6 +124,12 @@ try {
       { total_pages: 2, results: url.searchParams.get("query") !== "Station 19" ? [] :
         url.searchParams.get("page") === "1" ? [movie, { media_type: "person", id: 3 }, series] :
         [{ ...movie, id: 72, title: "Station 19: Extras" }] } :
+      url.pathname.endsWith("/recommendations") ? { results: [
+        { ...movie, id: 77, title: "Another movie", backdrop_path: "/fixture.jpg" },
+        { ...movie, id: 72, title: "Rent only", backdrop_path: "/fixture.jpg" },
+      ] } :
+      url.pathname.endsWith("/videos") ? { results: url.pathname.startsWith("/3/movie/71/") ?
+        [{ site: "YouTube", type: "Trailer", official: true, key: "station0019" }] : [] } :
       { results: { US: url.pathname.includes("/72/") ? { rent: [{ provider_id: 8 }] } :
         { flatrate: (url.pathname.includes("/tv/") ? [386] : [8, 197]).map(provider_id => ({ provider_id })) } } };
     req.respond({ status: 200, contentType: "application/json", headers, body: JSON.stringify(data) });
@@ -134,7 +146,38 @@ try {
       "Station 19/Movie · 2010/Netflix/Prime Video|Station 19/Series · 2018/Peacock");
   await press("ArrowRight");
   await press("Enter");
-  check("OK opens the chosen service", (await text("#status")).includes("opens Prime Video"));
+  await page.waitForFrame(frame => frame.url().startsWith("https://www.youtube-nocookie.com/embed/station0019"));
+  await page.waitForSelector("#title-related button");
+  check("search previews the selected movie on the chosen service without marking it watched",
+    await text("#title-stage .facts-service") === "Prime Video" && await text("#title-stage .facts-title") === "Station 19" &&
+    !(await page.evaluate(() => Home.store.get("home.watching") || Home.store.get("home.history"))));
+  check("trailer is left of visible critic scores and service-specific related titles", await page.evaluate(() => {
+    const box = s => document.querySelector(s).getBoundingClientRect();
+    const right = box("#title-stage iframe").right, scores = box("#title-stage .scores"), related = box("#title-related button");
+    return scores.left > right && scores.height > 0 && related.left >= scores.left && related.top >= scores.bottom &&
+      related.bottom <= 1080 && document.querySelectorAll("#title-related button").length === 1;
+  }));
+  await shot("1a-title-preview");
+  await press("ArrowRight");
+  await press("Enter");
+  check("selecting a related title changes the preview, not the service", await text("#title-stage .facts-title") === "Another movie" &&
+    await text("#title-stage .facts-service") === "Prime Video");
+  await press("Escape");
+  await page.waitForSelector("#title-related button:focus");
+  await press("ArrowLeft");
+  await press("Enter");
+  check("only the explicit Open action launches the service", (await text("#status")).includes("opens Prime Video") &&
+    await page.evaluate(() => Home.store.get("home.watching").title.id === 71));
+  await press("Escape");
+  check("Back restores the search query and selected provider", await page.$eval("#search-query", el => el.value) === "Station 19" &&
+    await page.evaluate(() => document.activeElement.textContent) === "Prime Video");
+  await page.click(".search-match:nth-child(2) .search-title");
+  await page.waitForFunction(() => document.querySelector("#title-related-note").textContent.startsWith("No similar"));
+  check("clicking a series title previews its own service even without a trailer or similar titles",
+    await text("#title-stage .facts-service") === "Peacock" && (await text("#title-stage .facts-meta")).includes("Series") &&
+    !(await page.$("#title-stage iframe")) && await visible("#title-watch"));
+  await press("Escape");
+  await press("ArrowUp");
   await press("ArrowDown", 2);
   await press("Enter");
   await page.waitForFunction(() => document.getElementById("search-note").textContent.startsWith("Choose"));
@@ -393,7 +436,7 @@ try {
   // ---- ratings reach SQLite through the service ----
   await page.evaluate(() => window.Home.ratings.rate(
     { type: "movie", id: 27205, title: "Inception", year: "2010", genres: [28, 878] }, 9, "after-watching", "netflix"));
-  await sleep(800);
+  await page.waitForFunction(() => window.Home.ratings.pending() === 0, { timeout: 7000 });
   const rows = await (await fetch(`http://127.0.0.1:${ratingsPort}/ratings`, { headers: { Authorization: `Bearer ${TOKEN}` } })).json();
   check("a real title's score is stored by the ratings service",
     rows.ratings.length === 1 && rows.ratings[0].title === "Inception" && rows.ratings[0].score === 9, JSON.stringify(rows));

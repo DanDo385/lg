@@ -57,7 +57,18 @@
     </div>
   </main>
 
-  <!-- One title's trailer and facts. lib/detail.js fills a copy for browse and for the home preview. -->
+  <main id="title-page" hidden>
+    <div class="stage" id="title-stage">
+      <button class="utility" id="title-watch"></button>
+      <section class="title-suggestions" aria-labelledby="related-heading">
+        <h2 id="related-heading">Similar on this service</h2>
+        <p id="title-related-note" role="status"></p>
+        <div id="title-related"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Shared trailer and facts for browse, search details and the home preview. -->
   <template id="detail-template">
     <div class="stage-media">
       <img class="stage-backdrop" alt="" hidden>
@@ -118,6 +129,7 @@
   <script src="screens/home.js"></script>
   <script src="screens/browse.js"></script>
   <script src="screens/search.js"></script>
+  <script src="screens/title.js"></script>
   <script src="screens/rate.js"></script>
   <script src="app.js"></script>
 </body>

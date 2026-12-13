@@ -216,7 +216,7 @@ ul { list-style: none; }
 #search-note:focus { outline: none; }
 .search-scroll { overflow-y: auto; padding: 8px; }
 .search-match { padding: 20px 24px; margin-bottom: 12px; border-radius: 20px; background: var(--surface); }
-.search-match strong { font-size: 36px; font-weight: 500; }
+.search-title { font: inherit; font-size: 36px; font-weight: 500; color: inherit; background: transparent; border-radius: 8px; }
 .search-meta { margin-left: 20px; }
 .search-services { flex-wrap: wrap; margin-top: 12px; }
 
@@ -483,6 +483,24 @@ ul { list-style: none; }
 }
 
 .score dd.is-yours { color: #f6c177; letter-spacing: 1px; }
+
+/* Search pins the selected title: related titles stay beside, not below, the trailer. */
+#title-page, #title-stage { height: 100%; }
+#title-stage { padding-bottom: var(--safe-y); grid-template-rows: auto minmax(0, 1fr); row-gap: 30px; }
+#title-stage .stage-media, #title-watch { grid-column: 1; grid-row: 1 / 3; }
+.title-art-note { position: absolute; inset: 0; display: grid; place-items: center; font-size: 30px; color: var(--subtle); }
+#title-watch { justify-self: start; align-self: start; margin-top: 611px; }
+#title-stage .facts { grid-column: 2; grid-row: 1; height: auto; }
+#title-stage .facts-tabs, #title-stage .facts-overview, #title-stage .facts-hint { display: none; }
+#title-stage .scores { display: block; }
+.title-suggestions { grid-column: 2; grid-row: 2; min-height: 0; display: flex; flex-direction: column; }
+.title-suggestions h2 { font-size: 34px; font-weight: 500; }
+#title-related-note { font-size: 25px; color: var(--subtle); }
+#title-related { margin-top: 12px; overflow-y: auto; }
+.related-title { display: block; width: 100%; padding: 12px 18px; margin-bottom: 8px; background: var(--surface); color: var(--text); border-radius: 14px; text-align: left; font-size: 28px; }
+.related-title small { display: block; font-size: 22px; }
+#title-page button { border: 0; font-family: inherit; }
+#title-page button:focus { background: var(--iris); color: var(--base); outline: none; }
 
 /* ---------- score sheet ---------- */
 

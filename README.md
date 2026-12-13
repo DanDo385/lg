@@ -154,7 +154,9 @@ To check it all works, press Home on the remote. Within about a second the TV sh
 
 ## Using it
 
-**Search across streaming services.** On the home screen, select **Search movies and series** beside Settings. Enter a title with the TV keyboard and submit the search. Each match shows the year, whether it is a movie or series, and the services that carry it. Use Up and Down to move between titles, Left and Right to choose a service, and OK to open that app. This opens the app, not the title's playback page. **More matches** checks the next page; Back returns home.
+**Search across streaming services.** Select **Search movies and series** beside Settings and enter a title. Select the movie or series name to preview it on the first listed service, or select a specific service. The launcher plays the selected title’s trailer on the left when available. On the right are its scores and similar titles available on that same service. Selecting a similar title previews it; Back retraces your previews and returns to the same search result.
+
+Choose **Open [service]** below the trailer when you want to watch. Only this step opens the streaming app and adds the title to Continue watching. It opens the app, not the title’s playback page. **More matches** checks the next page of search results.
 
 Availability comes from TMDB's US subscription listings for the providers in `launcher/apps.js`. Rentals and purchases are excluded. BritBox through Amazon appears under Prime Video. YouTube is not searched.
 

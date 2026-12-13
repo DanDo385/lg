@@ -20,7 +20,9 @@
 
     goHome: function () { this.show(home); },
 
-    openSearch: function () { this.show(search); },
+    openSearch: function () { search.field.value = ""; search.reset(); this.show(search); },
+    returnToSearch: function () { this.show(search); },
+    openTitle: function (app, title) { titlePage.open(app, title); this.show(titlePage); },
 
     status: function (text, hideAfter) { showStatus(text, hideAfter); },
 
@@ -64,6 +66,7 @@
     router.askScore({ title: w.title, appId: w.appId, appName: w.appName, source: "after-watching",
       onDone: function () {
         if (router.screen === browse) browse.focus.refresh();
+        if (router.screen === titlePage) titlePage.resume();
         if (router.screen === home) home.loadPicks();
       } });
   }
@@ -84,6 +87,7 @@
   var home = new Home.HomeScreen(router);
   var browse = new Home.BrowseScreen(router);
   var search = new Home.SearchScreen(router);
+  var titlePage = new Home.TitleScreen(router);
   var sheet = new Home.RateSheet();
   router.show(home);
 
@@ -129,10 +133,15 @@
   });
   // Leaving the app (another app opened, TV off): silence the trailer.
   document.addEventListener("visibilitychange", function () {
-    if (document.hidden) { browse.clearStage(); home.pause(); return; }
+    if (document.hidden) {
+      browse.clearStage(); home.pause();
+      if (router.screen === titlePage) titlePage.pause();
+      return;
+    }
     checkWatched();
     Home.ratings.sync();
     if (router.screen === browse && !sheet.open) browse.focus.refresh(); // bring the trailer back
+    if (router.screen === titlePage && !sheet.open) titlePage.resume();
     if (router.screen === home && !sheet.open) home.refreshPicks(); // picks with your latest scores
   });
 
