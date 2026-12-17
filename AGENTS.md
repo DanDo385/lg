@@ -8,7 +8,7 @@ After each turn, read through the logs of your loop and make notes here in this 
 - `tools/`: `build` (makes `dist/*.ipk`), `ssap` (one SSAP request: `tools/ssap <uri> '<json>'`), `luna` (runs a luna:// call through an on-screen alert button; it flashes on the TV), `guard.py` (keeps the launcher in front), `launchd/install`.
 - `server/ratings_server.py`: the scores service on the mbp (10.234.170.106:8787). `data/` holds `ratings.db`; never commit it.
 - Tests: `npm test` runs Python unittest, `node --test tests/recommend.test.mjs`, then `tests/ui-smoke.mjs` (Puppeteer; `SHOTS=<dir>` saves screenshots). Check `# fail 0` and "all checks passed".
-- Ship: `npm test`, `tools/build`, `ares-install -d qned dist/local.home.launcher_1.0.0_all.ipk`, commit on main, `git fetch`, push. Installing does not change what is on screen.
+- Ship: `npm test`, `tools/build`, `ares-install -d qned dist/local.home.launcher_1.0.0_all.ipk`, commit on main, `git fetch`, push. Installing does not change what is on screen, so the TV runs the new launcher at its next launch. After a change to `server/ratings_server.py` also restart the service: `launchctl kickstart -k gui/$(id -u)/dev.lg-home.ratings`.
 
 ## TV facts
 
@@ -16,7 +16,7 @@ After each turn, read through the logs of your loop and make notes here in this 
 - Before anything visible, check the foreground app: `tools/ssap ssap://com.webos.applicationManager/getForegroundAppInfo`. Don't launch apps or press keys while someone is watching.
 - Fastest timeline of what was on screen: `tail -40 ~/Library/Logs/lg-home-guard.log` (local time). The TV's own log is `/tmp/var/log/messages` (UTC, rotated `.gz`), read with `ares-novacom -d qned --run "<cmd>"`; grep `NL_APP_LAUNCH_BEGIN|NL_VSC` for launches.
 - The dev shell is jailed: `curl`, `wget`, `openssl`, `nslookup`, `/proc/net/wireless` work; `dmesg`, `ntpd`, and `luna-send-pub` (prints nothing) don't.
-- SSAP `settings/getSystemSettings` needs `keys`, and the time category refuses `autoClock`. `tools/luna` can call `settingsservice/setSystemSettings` but is refused `systemservice/time/setSystemTime`.
+- SSAP `settings/getSystemSettings` needs `keys`, and the time category refuses `autoClock`. `tools/luna` can call `settingsservice/setSystemSettings` and `systemservice/time/getSystemTime`, but is refused `systemservice/time/setSystemTime`, `setAutoTime`, `getTime` and `getNtpServer`.
 
 ## Troubleshooting
 
@@ -27,6 +27,7 @@ After each turn, read through the logs of your loop and make notes here in this 
 ## Working notes (tool use and coordination)
 
 - One user symptom can hide another cause: the user reported "stuck on Prime", then broken images and trailers. Look for one shared cause (clock, network, DNS) before treating each symptom on its own.
+- "Trailers aren't playing" on its own is the wrong clock until `date -u` on the TV says otherwise: the trailer page still comes from the Mac over HTTP and the log still shows `GET /trailer` 200, while the YouTube embed inside it fails its certificate check. Only the TV's `date -u` tells the two apart.
 - Run the independent read-only checks in one batch at the start: foreground app, guard log tail, TV `date -u` against the Mac's, TV `curl` to TMDB and YouTube, `/proc/net/wireless`. In the clock case this would have found the cause in one round instead of about ten calls.
 - Long diagnostics: post a one-line status before starting, so the user isn't left waiting.
 - Bash safety check: heredocs that contain JS (`$$eval`) or shell variables next to `mkdir` or `rm` get blocked. Write scripts with the Write tool into the session scratchpad and run them by literal path.
