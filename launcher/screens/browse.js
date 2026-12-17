@@ -24,8 +24,10 @@
 
   BrowseScreen.prototype.setHint = function () {
     if (!this.app) return;
+    var cur = this.focus.current();
     this.detail.setHint(this.onTabs
       ? "Left and Right to switch, Down to go back"
+      : cur && !cur.data ? "OK to open " + this.app.name
       : "OK to watch, hold OK to score, Up for " + (this.detail.view === "scores" ? "About" : "Scores"));
   };
 
@@ -76,8 +78,29 @@
         if (self.app !== app) return;
         shelf.note.textContent = "Couldn't load this row: " + (err && err.message ? err.message : "network error") + ".";
         shelf.note.hidden = false;
+        self.offerApp(shelf, r);
       });
     });
+  };
+
+  // A row that didn't load still gets you into its service: its note carries an
+  // "Open <service>" button that takes the place of a title.
+  BrowseScreen.prototype.offerApp = function (shelf, r) {
+    var self = this;
+    var button = el("button", "utility", "Open " + this.app.name);
+    button.type = "button";
+    button.addEventListener("click", function () { self.focus.focus(r, 0); self.select(); });
+    shelf.note.appendChild(button);
+    var rows = this.focus.rows.slice();
+    rows[r] = [{ node: button, data: null }];
+    this.focus.setRows(rows);
+    this.focusTop();
+  };
+
+  // Rows load in any order. Until you move, focus sits on the topmost row with something in it.
+  BrowseScreen.prototype.focusTop = function () {
+    if (this.touched) return;
+    for (var top = 0; top < this.focus.rows.length; top++) if (this.focus.focus(top, 0)) break;
   };
 
   BrowseScreen.prototype.fillShelf = function (shelf, r, titles) {
@@ -108,10 +131,7 @@
     var rows = this.focus.rows.slice();
     rows[r] = items;
     this.focus.setRows(rows);
-    // Rows load in any order. Until you move, focus sits on the topmost loaded row.
-    if (!this.touched) {
-      for (var top = 0; top < rows.length; top++) if (this.focus.focus(top, 0)) break;
-    }
+    this.focusTop();
   };
 
   BrowseScreen.prototype.onFocus = function (item, row, col) {
@@ -120,7 +140,8 @@
     this.track.style.transform = "translateY(" + -shelf.section.offsetTop + "px)";
     var shift = Math.max(0, col - 3) * CARD_STEP;
     shelf.list.style.transform = "translateX(" + -shift + "px)";
-    this.detail.show(item.data, this.label(item.data), TRAILER_DELAY);
+    if (item.data) this.detail.show(item.data, this.label(item.data), TRAILER_DELAY);
+    else { this.detail.show(null, "", 0); this.setHint(); } // the "Open <service>" button
   };
 
   BrowseScreen.prototype.clearStage = function () { this.detail.clearStage(); };
@@ -154,6 +175,7 @@
   BrowseScreen.prototype.select = function () {
     var item = this.focus.current();
     if (!item) return;
+    if (!item.data) { this.router.openApp(this.app); return; } // a row that didn't load
     Home.catalog.remember(item.data, this.app);
     this.router.watch(this.app, item.data);
   };
@@ -161,7 +183,7 @@
   // Hold OK: score the focused title without opening it.
   BrowseScreen.prototype.score = function () {
     var item = this.focus.current();
-    if (!item) return;
+    if (!item || !item.data) return;
     var self = this;
     var title = item.data;
     this.detail.clearStage(); // quiet while the sheet is up

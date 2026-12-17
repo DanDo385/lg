@@ -475,6 +475,37 @@ try {
   if (shots) await late.screenshot({ path: path.join(shots, "9-wrong-clock.png") });
   await late.close();
 
+  // A service whose rows can't be loaded (TMDB down or rate-limited, or the TV's clock
+  // wrong) still opens: each failed row offers "Open <service>".
+  const offline = await browser.newPage();
+  await offline.setRequestInterception(true);
+  // Both keys set, so the screen asks the real APIs instead of showing sample titles; they fail.
+  offline.on("request", (req) => {
+    const url = new URL(req.url());
+    if (url.pathname === "/config.js") {
+      req.respond({ status: 200, contentType: "text/javascript",
+        body: `window.HOME_KEYS = {tmdb: "failing", mdblist: "failing"};` }); return;
+    }
+    if (url.hostname === "api.themoviedb.org" || url.hostname === "api.mdblist.com") {
+      req.respond({ status: 500, contentType: "application/json", body: "{}" }); return;
+    }
+    req.continue();
+  });
+  await offline.goto(base, { waitUntil: "load" });
+  await offline.waitForFunction(() => document.getElementById("focused-name")?.textContent === "Netflix");
+  await offline.keyboard.press("Enter");
+  await offline.waitForFunction(() => document.querySelector("#browse .shelf-note .utility")?.classList.contains("is-focused"), { timeout: 7000 });
+  const opener = await offline.$eval("#browse .shelf-note .utility", (n) => n.textContent + " | " + n.parentNode.textContent);
+  check("rows that can't load offer an Open button that has focus",
+    opener.startsWith("Open Netflix | Couldn't load this row: ") &&
+    (await offline.$eval("#browse .facts-hint", (n) => n.textContent)) === "OK to open Netflix", opener);
+  await sleep(400); // let the row's slide and the button's focus color settle
+  if (shots) await offline.screenshot({ path: path.join(shots, "10-row-failed.png") });
+  await offline.keyboard.press("Enter");
+  await sleep(300);
+  check("OK on it opens the service", (await offline.$eval("#status", (n) => n.hidden ? "" : n.textContent)).includes("Netflix"));
+  await offline.close();
+
   check("no script errors", errors.length === 0, errors.join(" / "));
 } finally {
   await browser.close();

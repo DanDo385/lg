@@ -20,7 +20,7 @@ What the TV shows when it turns on. Both are real captures from the TV.
 
 ![A top pick's preview on the home screen](docs/screens/after-preview.jpg)
 
-**Browsing an app:** select an app to see what's on it. Rest on a title for three seconds and its trailer plays; when it ends, the highlight moves right to the next title and plays that one, so trailers keep going until you press a button. The panel on the right shows the year, Series or Movie, and the genre, then switches between scores and a full description.
+**Browsing an app:** select an app to see what's on it. Rest on a title for three seconds and its trailer plays; when it ends, the highlight moves right to the next title and plays that one, so trailers keep going until you press a button. The panel on the right shows the year, Series or Movie, and the genre, then switches between scores and a full description. If a row can't be loaded, it shows an **Open [service]** button instead, so the app is always one press away.
 
 ![Browsing Netflix with a trailer playing](docs/screens/after-browse.jpg)
 

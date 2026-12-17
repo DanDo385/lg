@@ -487,6 +487,10 @@ ul { list-style: none; }
   padding: 8px 0 24px;
 }
 
+/* On a row that didn't load: the way into the service, sized like the note beside it. */
+.shelf-note .utility { font-size: 26px; padding: 6px 20px; margin-left: 16px; vertical-align: baseline; }
+.shelf-note .utility.is-focused { padding: 6px 20px; }
+
 .score dd.is-yours { color: #f6c177; letter-spacing: 1px; }
 
 /* Search pins the selected title: related titles stay beside, not below, the trailer. */
