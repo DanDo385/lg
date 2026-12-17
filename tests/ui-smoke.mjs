@@ -460,6 +460,21 @@ try {
     rows.ratings.length === 1 && rows.ratings[0].title === "Inception" && rows.ratings[0].score === 9, JSON.stringify(rows));
   check("nothing left in the outbox", (await page.evaluate(() => window.Home.ratings.pending())) === 0);
 
+  // A TV that came back from being off with its clock years early: the home screen says so.
+  const late = await browser.newPage();
+  await late.evaluateOnNewDocument(() => { const now = Date.now; Date.now = () => now() - 730 * 864e5; });
+  await late.goto(base, { waitUntil: "load" });
+  await late.waitForFunction(() => !document.getElementById("status").hidden, { timeout: 7000 });
+  const notice = await late.$eval("#status", (n) => {
+    const b = n.getBoundingClientRect();
+    return { text: n.textContent, left: b.left, right: b.right, height: b.height };
+  });
+  check("a wrong TV clock is explained in one line above the clock",
+    notice.text.includes("Clock is wrong, so trailers can't load") && notice.left >= 0 && notice.right <= 1248 && notice.height < 100,
+    JSON.stringify(notice));
+  if (shots) await late.screenshot({ path: path.join(shots, "9-wrong-clock.png") });
+  await late.close();
+
   check("no script errors", errors.length === 0, errors.join(" / "));
 } finally {
   await browser.close();

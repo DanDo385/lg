@@ -100,6 +100,17 @@
     return entry;
   }
 
+  // The TV's clock against the Mac's. A TV that came back from being off with its clock
+  // years early fails the certificate check of every HTTPS site, so artwork, scores and
+  // trailers don't load. Resolves true when the clocks are more than an hour apart, false
+  // when they agree, and null when the Mac can't be asked (off or asleep).
+  function clockWrong() {
+    return request("GET", "/health").then(function (res) {
+      if (res.status !== 200 || typeof res.data.now !== "number") return null;
+      return Math.abs(res.data.now - Date.now()) > 60 * 60 * 1000;
+    }, function () { return null; });
+  }
+
   Home.ratings = {
     get: function (title) { return mirror()[title.type + ":" + title.id] || null; },
     all: function () { var m = mirror(); return Object.keys(m).map(function (k) { return m[k]; }); },
@@ -107,5 +118,6 @@
     rate: rate,
     SCALE: SCALE,
     sync: sync,
+    clockWrong: clockWrong,
   };
 })();

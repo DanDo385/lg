@@ -207,6 +207,7 @@ The UI smoke test drives the launcher in headless Chrome (through `puppeteer-cor
 - **The guard needs your computer.** If the computer is asleep or off, Home goes to LG's home until it comes back.
 - **Developer Mode needs renewing.** A session lasts 1000 hours, and the daily job renews it while your computer is on (see step 1).
 - **Some trailers can't be embedded.** When a video's owner blocks playback outside YouTube, the preview shows the title's artwork instead. YouTube's title bar and logo are cropped off, and captions are switched off.
+- **A wrong TV clock stops trailers, artwork and scores.** After being off, the TV can come back with its clock years early, and every secure site then refuses its requests. While your computer is on, the home screen says so at launch. Set the date on the TV with the remote: Settings, General, System, Time & Date. It can't be set remotely.
 - **Old scores were reset.** The first version used 1 to 5 stars; moving to 1 to 10 cleared them.
 - **Scores come from MDBList.** Titles it doesn't know show "No score". The free plan allows 1,000 requests a day, and results are cached.
 

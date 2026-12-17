@@ -165,8 +165,9 @@ ul { list-style: none; }
   left: 50%;
   bottom: var(--safe-y);
   transform: translateX(-50%);
-  white-space: nowrap;
-  max-width: none;
+  white-space: normal;   /* short notes stay on one line; long ones wrap */
+  text-align: center;
+  max-width: 1760px;
   padding: 22px 32px;
   border-radius: 24px;
   background: var(--overlay);
@@ -593,6 +594,7 @@ ul { list-style: none; }
 /* On the home screen, the top of the left side: clear of the preview's text and the picks. */
 #home:not([hidden]) ~ .status {
   left: 624px;
+  max-width: 1160px;
   top: 48px;
   bottom: auto;
 }

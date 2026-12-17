@@ -128,7 +128,7 @@
 
   // webOS relaunches a running app instead of reloading it.
   document.addEventListener("webOSRelaunch", function () {
-    hideStatus(); checkWatched(); Home.ratings.sync();
+    hideStatus(); checkWatched(); Home.ratings.sync(); checkClock();
     if (router.screen === home && !sheet.open) home.refreshPicks();
   });
   // Leaving the app (another app opened, TV off): silence the trailer.
@@ -145,8 +145,18 @@
     if (router.screen === home && !sheet.open) home.refreshPicks(); // picks with your latest scores
   });
 
+  // A TV that came back with a wrong clock can't reach any HTTPS site, so the launcher
+  // looks broken. Say why, and how to fix it, until a key or a screen change clears it.
+  function checkClock() {
+    Home.ratings.clockWrong().then(function (wrong) {
+      // One line, so it sits above the clock.
+      if (wrong) showStatus("Clock is wrong, so trailers can't load. Set the date in Settings, Time & Date", 20000);
+    });
+  }
+
   checkWatched(); // the app may have been closed while you watched
   Home.ratings.sync();
+  checkClock();
 
   Home.router = router; // for smoke tests
   Home.sheet = sheet;
