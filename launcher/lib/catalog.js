@@ -129,6 +129,7 @@
 
   // Original languages other than English that the pools also draw from, so shows
   // from around the world (Gomorrah, Dark, Money Heist ...) compete with the rest.
+  var ANIMATION = "16";
   var WORLD = "ko|ja|es|fr|de|it|da|sv|no|nb|hi|pt|tr|pl|nl|zh|cn|th|fi|he|id|ru|is|ta|te|ml|tl|ar";
 
   // ---------- "We think you'd like" ----------
@@ -142,7 +143,7 @@
   function settle(promise) { return promise.catch(function () { return []; }); }
 
   function servicePool(app) {
-    return cached("home.pool2." + catalogKey(app), 12 * HOUR, function () {
+    return cached("home.pool3." + catalogKey(app), 12 * HOUR, function () {
       var popular = { sort_by: "popularity.desc", "vote_count.gte": 100 };
       var best = { sort_by: "vote_average.desc" };
       function p(base, extra) {
@@ -156,11 +157,13 @@
         settle(discover("tv", app, popular)),
         settle(discover("tv", app, p(popular, { page: 2 }))),
         settle(discover("tv", app, p(best, { "vote_count.gte": 300 }))),
-        // From around the world: the popular and the best rated
-        settle(discover("movie", app, p(popular, { with_original_language: WORLD }))),
-        settle(discover("tv", app, p(popular, { with_original_language: WORLD }))),
-        settle(discover("movie", app, p(best, { "vote_count.gte": 300, with_original_language: WORLD }))),
-        settle(discover("tv", app, p(best, { "vote_count.gte": 100, with_original_language: WORLD }))),
+        // From around the world: the popular and the best rated. Animation is left
+        // out here: anime otherwise fills most of these lists (it still comes in
+        // through the other lists and your genres if you score it well).
+        settle(discover("movie", app, p(popular, { with_original_language: WORLD, without_genres: ANIMATION }))),
+        settle(discover("tv", app, p(popular, { with_original_language: WORLD, without_genres: ANIMATION }))),
+        settle(discover("movie", app, p(best, { "vote_count.gte": 300, with_original_language: WORLD, without_genres: ANIMATION }))),
+        settle(discover("tv", app, p(best, { "vote_count.gte": 100, with_original_language: WORLD, without_genres: ANIMATION }))),
       ]).then(function (lists) { return [].concat.apply([], lists); });
     });
   }
