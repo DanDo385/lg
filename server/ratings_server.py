@@ -4,7 +4,7 @@ Stores the scores you give shows and movies in a SQLite database
 (data/ratings.db in this repo by default). The TV app talks to it over the
 home network.
 
-  GET  /health            -> {"ok": true}
+  GET  /health            -> {"ok": true, "now": <unix ms>}, so the TV can check its clock
   GET  /ratings           -> {"ratings": [...]} newest first
   POST /ratings           -> save or replace one score (JSON body, see save())
   DELETE /ratings/<key>   -> remove a score
@@ -244,8 +244,10 @@ def make_handler(conn: sqlite3.Connection, token: str):
             self.wfile.write(body)
 
         def do_GET(self):
+            # "now" lets the TV compare its clock with this computer's: after being off
+            # the TV can come back years early, and every HTTPS site then fails its checks.
             if self.path == "/health":
-                return self._send(200, {"ok": True})
+                return self._send(200, {"ok": True, "now": int(time.time() * 1000)})
             if self.path.startswith("/trailer?"):
                 return self._trailer()
             if self.path != "/ratings":

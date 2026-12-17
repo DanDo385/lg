@@ -8,6 +8,7 @@ import sqlite3
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.parse
@@ -59,8 +60,10 @@ class RatingsServerTest(unittest.TestCase):
         return body
 
     def test_health_needs_no_token(self):
+        before = time.time() * 1000
         status, body, _ = self.call("GET", "/health", token=None)
-        self.assertEqual((status, body), (200, {"ok": True}))
+        self.assertEqual((status, body["ok"]), (200, True))
+        self.assertTrue(before <= body["now"] <= before + 5000, body)
 
     def test_rejects_missing_and_wrong_token(self):
         self.assertEqual(self.call("GET", "/ratings", token=None)[0], 401)
